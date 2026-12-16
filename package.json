@@ -1,0 +1,28 @@
+{
+  "name": "nmr-csp-fitter",
+  "version": "1.0.0",
+  "description": "Offline-capable Rust/WASM NMR chemical shift perturbation (CSP) multi-curve binding & ligand-depletion fitting workbench.",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "rust:lint": "node scripts/rust.mjs --lint",
+    "rust:test": "node scripts/rust.mjs --test",
+    "test": "cargo test --locked --workspace",
+    "test:e2e": "node tests/ui-e2e.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zogentry/nmr-csp-fitter.git"
+  },
+  "keywords": [
+    "nmr",
+    "csp",
+    "chemical-shift-perturbation",
+    "ligand-depletion",
+    "binding-isotherm",
+    "williamson-quadratic",
+    "hill-equation",
+    "wasm"
+  ],
+  "license": "MIT"
+}

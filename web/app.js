@@ -1,0 +1,998 @@
+import { exportPng300Dpi, renderInteractivePlot, serializeStandaloneSvg } from './plot.js';
+
+let wasmApi = null;
+
+async function initWasmEngine() {
+  if (wasmApi) return wasmApi;
+
+  if (globalThis.__NMR_WASM_EMBEDDED__) {
+    const mod = globalThis.__NMR_WASM_EMBEDDED__;
+    const b64 = globalThis.__NMR_WASM_BYTES_B64__;
+    const binStr = atob(b64);
+    const rawBytes = new Uint8Array(binStr.length);
+    for (let i = 0; i < binStr.length; i += 1) {
+      rawBytes[i] = binStr.charCodeAt(i);
+    }
+
+    let wasmBytes = rawBytes;
+    if (globalThis.__NMR_WASM_GZIP__ && typeof DecompressionStream !== 'undefined') {
+      const ds = new DecompressionStream('gzip');
+      const stream = new Blob([rawBytes]).stream().pipeThrough(ds);
+      const buf = await new Response(stream).arrayBuffer();
+      wasmBytes = new Uint8Array(buf);
+    }
+
+    mod.initSync({ module: wasmBytes });
+    wasmApi = mod;
+    return wasmApi;
+  }
+
+  const mod = await import('../.engine/nmr-wasm/nmr_wasm.js');
+  await mod.default();
+  wasmApi = mod;
+  return wasmApi;
+}
+
+function fmtSig(value, digits = 3) {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '—';
+  if (value === 0) return '0';
+  const abs = Math.abs(value);
+  if (abs >= 100000 || abs < 0.001) {
+    return value.toExponential(Math.max(0, digits - 1));
+  }
+  const order = Math.floor(Math.log10(abs));
+  const shift = digits - 1 - order;
+  const factor = 10 ** shift;
+  const rounded = Math.round(value * factor) / factor;
+  const decimals = Math.max(0, shift);
+  const str = rounded.toFixed(decimals);
+  return str.includes('.') ? str.replace(/\.?0+$/, '') : str;
+}
+
+function fmtEstimate(est, digits = 3, seDigits = 2) {
+  if (!est || !Number.isFinite(est.value)) return '—';
+  if (est.std_error === null || est.std_error === undefined || !Number.isFinite(est.std_error)) {
+    return fmtSig(est.value, digits);
+  }
+  return `${fmtSig(est.value, digits)} ± ${fmtSig(est.std_error, seDigits)}`;
+}
+
+function fmtCI(est, unit = '', digits = 3) {
+  if (!est || est.ci95_low === null || est.ci95_high === null) return '95% CI: fixed / n/a';
+  const suffix = unit ? ` ${unit}` : '';
+  return `95% CI: [${fmtSig(est.ci95_low, digits)}, ${fmtSig(est.ci95_high, digits)}]${suffix}`;
+}
+
+function parseNumberList(text) {
+  const cleaned = text.trim();
+  if (!cleaned) return [];
+  const tokens = cleaned.split(/[\s,;]+/).filter(Boolean);
+  return tokens.map((tok, idx) => {
+    const val = Number(tok);
+    if (!Number.isFinite(val)) {
+      throw new Error(`Non-numeric token "${tok}" at position ${idx + 1}.`);
+    }
+    return val;
+  });
+}
+
+function parseTwoColumnText(text) {
+  const lines = text.split(/\r?\n/);
+  const concs = [];
+  const shifts = [];
+  let sawNumericRow = false;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i].trim();
+    if (!line || line.startsWith('#')) continue;
+    let parts;
+    if (line.includes('\t')) {
+      parts = line.split('\t').map((s) => s.trim()).filter(Boolean);
+    } else if (line.includes(',')) {
+      parts = line.split(',').map((s) => s.trim()).filter(Boolean);
+    } else if (line.includes(';')) {
+      parts = line.split(';').map((s) => s.trim()).filter(Boolean);
+    } else {
+      parts = line.split(/\s+/).filter(Boolean);
+    }
+
+    if (parts.length < 2) {
+      throw new Error(`Line ${i + 1}: expected 2 columns ([L]_t and Δδ), found ${parts.length}.`);
+    }
+
+    const c = Number(parts[0]);
+    const s = Number(parts[1]);
+    if (Number.isFinite(c) && Number.isFinite(s)) {
+      sawNumericRow = true;
+      concs.push(c);
+      shifts.push(s);
+    } else if (!sawNumericRow) {
+      continue;
+    } else {
+      throw new Error(`Line ${i + 1}: invalid numbers "${parts[0]}" and "${parts[1]}".`);
+    }
+  }
+
+  return { concs, shifts };
+}
+
+function triggerDownload(content, filename, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+}
+
+function buildCsvExport(comparisonReport) {
+  const header = [
+    `# NMR CSP Ligand-Depletion Comparison Report (schema v${comparisonReport.schema_version})`,
+  ];
+  for (const c of comparisonReport.curves) {
+    const r = c.report;
+    header.push(
+      `# Curve #${c.index} (${c.label}): [P]_t=${r.protein_conc} ${r.unit}, Quad+Hill Kd=${r.quad_hill.kd.value} ${r.unit}, n=${r.quad_hill.hill_n.value}, dmax=${r.quad_hill.dmax.value}, R2=${r.quad_hill.r_squared}, Diagnostic=${r.diagnostic.badge}`,
+    );
+  }
+  if (comparisonReport.comparison) {
+    const m = comparisonReport.comparison;
+    header.push(
+      `# Comparison (#2 vs #1): kd_ratio=${m.kd_ratio_2_over_1}, delta_kd=${m.delta_kd}, delta_hill_n=${m.delta_hill_n}, delta_dmax=${m.delta_dmax}, same_unit=${m.same_unit}`,
+    );
+  }
+  header.push(
+    'point_index,curve_index,curve_label,unit,Lt,delta_obs,Lfree_quad_hill,depletion_pct,occupancy_theta,delta_pred_quad_hill,residual_quad_hill,residual_quad_n1,residual_simple_hill',
+  );
+
+  const rows = [];
+  for (const c of comparisonReport.curves) {
+    const r = c.report;
+    const safeLabel = `"${c.label.replaceAll('"', '""')}"`;
+    for (let i = 0; i < r.n_points; i += 1) {
+      const qh = r.quad_hill.points[i];
+      const q = r.williamson_quad.points[i];
+      const h = r.simple_hill.points[i];
+      rows.push(
+        [
+          `${c.index}.${qh.index + 1}`,
+          c.index,
+          safeLabel,
+          r.unit,
+          qh.ligand_total,
+          qh.delta_obs,
+          qh.ligand_free.toFixed(6),
+          qh.depletion_pct.toFixed(3),
+          qh.occupancy_theta.toFixed(6),
+          qh.delta_pred.toFixed(6),
+          qh.residual.toFixed(6),
+          q.residual.toFixed(6),
+          h.residual.toFixed(6),
+        ].join(','),
+      );
+    }
+  }
+  return `${header.join('\n')}\n${rows.join('\n')}\n`;
+}
+
+function buildMarkdownSummary(comparisonReport) {
+  const lines = ['## NMR CSP Ligand-Depletion Fit Summary', ''];
+  for (const c of comparisonReport.curves) {
+    const r = c.report;
+    lines.push(
+      `- **#${c.index} ${c.label}** (\`[P]_t = ${fmtSig(r.protein_conc, 4)} ${r.unit}\`, N = ${r.n_points}): **${r.diagnostic.badge}** — K_d = ${fmtEstimate(r.quad_hill.kd, 3, 2)} ${r.unit}, n_corr = ${r.quad_hill.hill_n.value.toFixed(2)} (Simple Hill n = ${r.simple_hill.hill_n.value.toFixed(2)})`,
+    );
+  }
+  if (comparisonReport.comparison) {
+    const m = comparisonReport.comparison;
+    const kdPart = m.same_unit
+      ? `K_d(#2/#1) = ${m.kd_ratio_2_over_1.toFixed(2)}×, ΔK_d = ${m.delta_kd >= 0 ? '+' : ''}${fmtSig(m.delta_kd, 3)} ${m.unit_1}`
+      : `units differ (${m.unit_1} vs ${m.unit_2})`;
+    lines.push(
+      `- **Comparison (#2 vs #1):** ${kdPart}, Δn = ${m.delta_hill_n >= 0 ? '+' : ''}${m.delta_hill_n.toFixed(2)}, Δ(Δδ_max) = ${m.delta_dmax >= 0 ? '+' : ''}${m.delta_dmax.toFixed(4)} ppm`,
+    );
+  }
+  lines.push(
+    '',
+    '| Curve | Model | Δδ_max | K_d | Hill n | RMSE | R² | AICc | ΔAICc |',
+    '| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
+  );
+  for (const c of comparisonReport.curves) {
+    const r = c.report;
+    for (const m of [r.simple_hill, r.williamson_quad, r.quad_hill]) {
+      lines.push(
+        `| #${c.index} ${c.label} | ${m.label} | ${fmtEstimate(m.dmax, 4, 2)} | ${fmtEstimate(m.kd, 3, 2)} ${r.unit} | ${fmtEstimate(m.hill_n, 3, 2)} | ${m.rmse.toFixed(5)} | ${m.r_squared.toFixed(5)} | ${m.aicc !== null ? m.aicc.toFixed(2) : '—'} | ${m.delta_aicc !== null ? m.delta_aicc.toFixed(2) : '—'} |`,
+      );
+    }
+  }
+  return lines.join('\n');
+}
+
+function makeEmptyCurveDraft(index) {
+  return {
+    index,
+    label: `Curve ${index}`,
+    pt: '50',
+    unit: 'µM',
+    inputMode: 'separate',
+    concsText: '',
+    shiftsText: '',
+    pasteText: '',
+    pointCount: 0,
+    error: null,
+  };
+}
+
+async function boot() {
+  const state = {
+    presets: [],
+    comparisonPresets: [],
+    activePairId: 'depletion-vs-aggregation',
+    compareEnabled: true,
+    activeCurveTab: 1, // 1 | 2
+    drafts: {
+      1: makeEmptyCurveDraft(1),
+      2: makeEmptyCurveDraft(2),
+    },
+    logX: false,
+    normalized: false,
+    showHill: true,
+    showQuad: true,
+    showQuadHill: true,
+    pointsFilter: 'all', // 'all' | '1' | '2'
+    sortByConc: false,
+    comparisonReport: null,
+    comparisonCurves: null,
+    svgEl: null,
+  };
+
+  const els = {
+    themeToggle: document.getElementById('theme-toggle'),
+    methodsToggle: document.getElementById('methods-toggle'),
+    methodsDrawer: document.getElementById('methods-drawer'),
+    comparisonPresetList: document.getElementById('comparison-preset-list'),
+    presetList: document.getElementById('preset-list'),
+    mockTargetHint: document.getElementById('mock-target-hint'),
+    compareModeToggle: document.getElementById('compare-mode-toggle'),
+    curveTab1: document.getElementById('curve-tab-1'),
+    curveTab2: document.getElementById('curve-tab-2'),
+    pointCountBadge: document.getElementById('point-count-badge'),
+    curveLabelInput: document.getElementById('curve-label-input'),
+    ptInput: document.getElementById('pt-input'),
+    unitSelect: document.getElementById('unit-select'),
+    tabSeparate: document.getElementById('tab-separate'),
+    tabPaste: document.getElementById('tab-paste'),
+    panelSeparate: document.getElementById('panel-separate'),
+    panelPaste: document.getElementById('panel-paste'),
+    concsInput: document.getElementById('concs-input'),
+    shiftsInput: document.getElementById('shifts-input'),
+    pasteInput: document.getElementById('paste-input'),
+    dropzone: document.getElementById('file-dropzone'),
+    fileInput: document.getElementById('file-input'),
+    validationError: document.getElementById('validation-error'),
+    fitNowBtn: document.getElementById('fit-now-btn'),
+    curveCardsGrid: document.getElementById('curve-cards-grid'),
+    comparisonDeltaBar: document.getElementById('comparison-delta-bar'),
+    scaleLinearBtn: document.getElementById('scale-linear-btn'),
+    scaleLogBtn: document.getElementById('scale-log-btn'),
+    yRawBtn: document.getElementById('y-raw-btn'),
+    yNormBtn: document.getElementById('y-norm-btn'),
+    toggleHill: document.getElementById('toggle-hill'),
+    toggleQuad: document.getElementById('toggle-quad'),
+    toggleQuadHill: document.getElementById('toggle-quad-hill'),
+    exportSvgBtn: document.getElementById('export-svg-btn'),
+    exportPngBtn: document.getElementById('export-png-btn'),
+    plotStage: document.getElementById('plot-stage'),
+    plotTooltip: document.getElementById('plot-tooltip'),
+    modelTableBody: document.querySelector('#model-table tbody'),
+    pointsTableBody: document.querySelector('#points-table tbody'),
+    filterAllBtn: document.getElementById('filter-all-btn'),
+    filterC1Btn: document.getElementById('filter-c1-btn'),
+    filterC2Btn: document.getElementById('filter-c2-btn'),
+    sortInputBtn: document.getElementById('sort-input-btn'),
+    sortConcBtn: document.getElementById('sort-conc-btn'),
+    exportCsvBtn: document.getElementById('export-csv-btn'),
+    exportJsonBtn: document.getElementById('export-json-btn'),
+    copyMdBtn: document.getElementById('copy-md-btn'),
+    copyStatus: document.getElementById('copy-status'),
+  };
+
+  function applyTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    els.themeToggle.textContent = theme === 'dark' ? 'Light Theme' : 'Dark Theme';
+    try {
+      localStorage.setItem('nmr-csp-fitter-theme', theme);
+    } catch {
+      // ignore storage errors
+    }
+    if (state.comparisonReport && state.comparisonCurves) {
+      redrawPlot();
+    }
+  }
+
+  try {
+    const savedTheme = localStorage.getItem('nmr-csp-fitter-theme');
+    if (savedTheme === 'dark' || savedTheme === 'light') {
+      applyTheme(savedTheme);
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  els.themeToggle.addEventListener('click', () => {
+    const current = document.documentElement.getAttribute('data-theme') || 'light';
+    applyTheme(current === 'dark' ? 'light' : 'dark');
+  });
+
+  els.methodsToggle.addEventListener('click', () => {
+    const hidden = els.methodsDrawer.classList.toggle('hidden');
+    els.methodsToggle.setAttribute('aria-expanded', String(!hidden));
+  });
+
+  function setErrorBanner(message) {
+    if (!message) {
+      els.validationError.textContent = '';
+      els.validationError.classList.add('hidden');
+      return;
+    }
+    els.validationError.textContent = message;
+    els.validationError.classList.remove('hidden');
+  }
+
+  function applyInputModeUI(mode) {
+    const isSep = mode === 'separate';
+    els.tabSeparate.classList.toggle('active', isSep);
+    els.tabSeparate.setAttribute('aria-selected', String(isSep));
+    els.tabPaste.classList.toggle('active', !isSep);
+    els.tabPaste.setAttribute('aria-selected', String(!isSep));
+    els.panelSeparate.classList.toggle('hidden', !isSep);
+    els.panelPaste.classList.toggle('hidden', isSep);
+  }
+
+  function saveEditorToDraft(idx) {
+    const draft = state.drafts[idx];
+    draft.label = els.curveLabelInput.value;
+    draft.pt = els.ptInput.value;
+    draft.unit = els.unitSelect.value || 'µM';
+    draft.concsText = els.concsInput.value;
+    draft.shiftsText = els.shiftsInput.value;
+    draft.pasteText = els.pasteInput.value;
+  }
+
+  function hydrateEditorFromDraft(idx) {
+    const draft = state.drafts[idx];
+    els.curveLabelInput.value = draft.label;
+    els.ptInput.value = draft.pt;
+    els.unitSelect.value = draft.unit || 'µM';
+    els.concsInput.value = draft.concsText;
+    els.shiftsInput.value = draft.shiftsText;
+    els.pasteInput.value = draft.pasteText;
+    applyInputModeUI(draft.inputMode);
+    els.pointCountBadge.textContent = `${draft.pointCount} pts`;
+    els.mockTargetHint.textContent = `→ active #${idx}`;
+    setErrorBanner(draft.error);
+  }
+
+  function updateCurveTabUI() {
+    const is1 = state.activeCurveTab === 1;
+    els.curveTab1.classList.toggle('active', is1);
+    els.curveTab1.setAttribute('aria-selected', String(is1));
+    els.curveTab2.classList.toggle('active', !is1);
+    els.curveTab2.setAttribute('aria-selected', String(!is1));
+    els.curveTab2.disabled = !state.compareEnabled;
+
+    // Also update points filter availability
+    els.filterC2Btn.disabled = !state.compareEnabled;
+    if (!state.compareEnabled && state.pointsFilter === '2') {
+      setPointsFilter('all');
+    }
+  }
+
+  function switchCurveTab(nextIdx) {
+    if (nextIdx === 2 && !state.compareEnabled) return;
+    if (nextIdx === state.activeCurveTab) return;
+    saveEditorToDraft(state.activeCurveTab);
+    state.activeCurveTab = nextIdx;
+    updateCurveTabUI();
+    hydrateEditorFromDraft(nextIdx);
+  }
+
+  function populateDraftFromPreset(idx, preset) {
+    const draft = state.drafts[idx];
+    draft.label = preset.name;
+    draft.pt = String(preset.protein_conc_um);
+    draft.unit = preset.unit || 'µM';
+    draft.concsText = preset.ligand_concs_um.join(', ');
+    draft.shiftsText = preset.delta_shifts.join(', ');
+    draft.pasteText = preset.ligand_concs_um
+      .map((c, i) => `${c}\t${preset.delta_shifts[i]}`)
+      .join('\n');
+    draft.pointCount = preset.ligand_concs_um.length;
+    draft.error = null;
+  }
+
+  function parseDraftToIndexedInput(idx) {
+    const draft = state.drafts[idx];
+    const label = draft.label.trim() || `Curve ${idx}`;
+    const ptRaw = String(draft.pt).trim();
+    const pt = ptRaw === '' ? NaN : Number(ptRaw);
+    if (!Number.isFinite(pt) || pt <= 0) {
+      throw new Error(`Curve #${idx}: [P]_t must be a finite number > 0.`);
+    }
+    const unit = draft.unit || 'µM';
+
+    let concs;
+    let shifts;
+    if (draft.inputMode === 'paste') {
+      ({ concs, shifts } = parseTwoColumnText(draft.pasteText));
+      draft.concsText = concs.join(', ');
+      draft.shiftsText = shifts.join(', ');
+      if (idx === state.activeCurveTab) {
+        els.concsInput.value = draft.concsText;
+        els.shiftsInput.value = draft.shiftsText;
+      }
+    } else {
+      concs = parseNumberList(draft.concsText);
+      shifts = parseNumberList(draft.shiftsText);
+      if (concs.length === shifts.length && concs.length > 0) {
+        draft.pasteText = concs.map((c, i) => `${c}\t${shifts[i]}`).join('\n');
+        if (idx === state.activeCurveTab) {
+          els.pasteInput.value = draft.pasteText;
+        }
+      }
+    }
+
+    draft.pointCount = concs.length;
+    if (idx === state.activeCurveTab) {
+      els.pointCountBadge.textContent = `${concs.length} pts`;
+    }
+
+    return {
+      index: idx,
+      label,
+      input: {
+        protein_conc_um: pt,
+        ligand_concs_um: concs,
+        delta_shifts: shifts,
+        unit,
+      },
+    };
+  }
+
+  function redrawPlot() {
+    if (!state.comparisonReport || !state.comparisonCurves) return;
+    state.svgEl = renderInteractivePlot({
+      container: els.plotStage,
+      tooltipEl: els.plotTooltip,
+      comparisonReport: state.comparisonReport,
+      comparisonCurves: state.comparisonCurves,
+      logX: state.logX,
+      normalized: state.normalized,
+      showHill: state.showHill,
+      showQuad: state.showQuad,
+      showQuadHill: state.showQuadHill,
+    });
+  }
+
+  function renderSummaryCards(cmpReport) {
+    const curves = cmpReport.curves;
+    els.curveCardsGrid.classList.toggle('single-mode', curves.length === 1);
+    els.curveCardsGrid.innerHTML = '';
+
+    for (const entry of curves) {
+      const r = entry.report;
+      const qh = r.quad_hill;
+      const h = r.simple_hill;
+      const diag = r.diagnostic;
+      const bestLabel =
+        r.best_model === 'williamson_quad'
+          ? 'Best: Quad (n=1)'
+          : r.best_model === 'quad_hill'
+            ? 'Best: Quad+Hill'
+            : 'Best: Simple Hill';
+
+      const card = document.createElement('div');
+      card.className = `curve-summary-card curve-summary-card--${entry.index}`;
+      card.dataset.curveSummary = String(entry.index);
+      card.innerHTML = `
+        <div class="curve-card-header">
+          <div class="curve-card-ident">
+            <span class="curve-pill curve-pill-${entry.index}">#${entry.index}</span>
+            <span class="curve-card-title">${escapeHtml(entry.label)}</span>
+            <span class="curve-card-pt mono">[P]_t = ${fmtSig(r.protein_conc, 4)} ${escapeHtml(r.unit)}</span>
+          </div>
+          <span class="diag-pill" data-severity="${diag.severity}">${escapeHtml(diag.badge)}</span>
+        </div>
+        <div class="mini-kpi-grid">
+          <div class="mini-kpi">
+            <div class="mini-kpi-label">K_d ± SE (Q+H)</div>
+            <div class="mini-kpi-val" data-kpi="kd">${fmtEstimate(qh.kd, 3, 2)} ${escapeHtml(r.unit)}</div>
+            <div class="mini-kpi-sub">${fmtCI(qh.kd, r.unit, 3)}</div>
+          </div>
+          <div class="mini-kpi">
+            <div class="mini-kpi-label">Corrected Hill n ± SE</div>
+            <div class="mini-kpi-val" data-kpi="hill-n">${fmtEstimate(qh.hill_n, 3, 2)}</div>
+            <div class="mini-kpi-sub">Simple Hill n: ${h.hill_n.value.toFixed(2)}</div>
+          </div>
+          <div class="mini-kpi">
+            <div class="mini-kpi-label">Δδ_max ± SE</div>
+            <div class="mini-kpi-val" data-kpi="dmax">${fmtEstimate(qh.dmax, 4, 2)} ppm</div>
+            <div class="mini-kpi-sub">${fmtCI(qh.dmax, 'ppm', 3)}</div>
+          </div>
+          <div class="mini-kpi">
+            <div class="mini-kpi-label">[P]_t / K_d</div>
+            <div class="mini-kpi-val">${qh.pt_over_kd.toFixed(2)}</div>
+            <div class="mini-kpi-sub">Max dep: ${r.max_depletion_pct.toFixed(1)}%</div>
+          </div>
+          <div class="mini-kpi">
+            <div class="mini-kpi-label">R²</div>
+            <div class="mini-kpi-val">${qh.r_squared.toFixed(4)}</div>
+            <div class="mini-kpi-sub">RMSE: ${qh.rmse.toFixed(4)}</div>
+          </div>
+          <div class="mini-kpi">
+            <div class="mini-kpi-label">AICc</div>
+            <div class="mini-kpi-val">${qh.aicc !== null ? qh.aicc.toFixed(2) : '—'}</div>
+            <div class="mini-kpi-sub">${bestLabel}</div>
+          </div>
+        </div>
+        <p class="diag-summary">${escapeHtml(diag.summary)}</p>
+      `;
+      els.curveCardsGrid.appendChild(card);
+    }
+
+    if (cmpReport.comparison && curves.length === 2) {
+      const m = cmpReport.comparison;
+      const ratioStr = m.same_unit
+        ? `${m.kd_ratio_2_over_1.toFixed(2)}×`
+        : `Units differ (${m.unit_1} vs ${m.unit_2})`;
+      const deltaKdStr = m.same_unit
+        ? `${m.delta_kd >= 0 ? '+' : ''}${fmtSig(m.delta_kd, 3)} ${m.unit_1}`
+        : '—';
+      const deltaNStr = `${m.delta_hill_n >= 0 ? '+' : ''}${m.delta_hill_n.toFixed(2)}`;
+      const deltaDmaxStr = `${m.delta_dmax >= 0 ? '+' : ''}${m.delta_dmax.toFixed(4)} ppm`;
+
+      els.comparisonDeltaBar.innerHTML = `
+        <span class="delta-bar-title">Comparison Delta (#2 vs #1 · Quad + Hill)</span>
+        <div class="delta-chips">
+          <div class="delta-chip"><span class="delta-chip-label">K_d (#2 / #1):</span><span class="delta-chip-val">${escapeHtml(ratioStr)}</span></div>
+          <div class="delta-chip"><span class="delta-chip-label">ΔK_d:</span><span class="delta-chip-val">${escapeHtml(deltaKdStr)}</span></div>
+          <div class="delta-chip"><span class="delta-chip-label">Δn:</span><span class="delta-chip-val">${escapeHtml(deltaNStr)}</span></div>
+          <div class="delta-chip"><span class="delta-chip-label">Δ(Δδ_max):</span><span class="delta-chip-val">${escapeHtml(deltaDmaxStr)}</span></div>
+        </div>
+      `;
+      els.comparisonDeltaBar.classList.remove('hidden');
+    } else {
+      els.comparisonDeltaBar.classList.add('hidden');
+      els.comparisonDeltaBar.innerHTML = '';
+    }
+  }
+
+  function renderModelTable(cmpReport) {
+    els.modelTableBody.innerHTML = '';
+    for (const entry of cmpReport.curves) {
+      const r = entry.report;
+      for (const m of [r.simple_hill, r.williamson_quad, r.quad_hill]) {
+        const tr = document.createElement('tr');
+        tr.dataset.curveIndex = String(entry.index);
+        const isBest = m.model === r.best_model;
+
+        const tdCurve = document.createElement('td');
+        tdCurve.innerHTML = `<span class="curve-pill curve-pill-${entry.index}">#${entry.index}</span> ${escapeHtml(entry.label)}`;
+        tr.appendChild(tdCurve);
+
+        const cells = [
+          isBest ? `${m.label} ★` : m.label,
+          fmtEstimate(m.dmax, 4, 2),
+          `${fmtEstimate(m.kd, 3, 2)} ${r.unit}`,
+          fmtEstimate(m.hill_n, 3, 2),
+          m.rmse.toFixed(5),
+          m.r_squared.toFixed(5),
+          m.aicc !== null ? m.aicc.toFixed(2) : '—',
+          m.bic.toFixed(2),
+          m.delta_aicc !== null ? m.delta_aicc.toFixed(2) : '—',
+        ];
+        cells.forEach((text) => {
+          const td = document.createElement('td');
+          td.textContent = text;
+          tr.appendChild(td);
+        });
+        els.modelTableBody.appendChild(tr);
+      }
+    }
+  }
+
+  function renderPointsTable(cmpReport) {
+    const rows = [];
+    for (const entry of cmpReport.curves) {
+      if (state.pointsFilter !== 'all' && String(entry.index) !== state.pointsFilter) {
+        continue;
+      }
+      const r = entry.report;
+      for (let i = 0; i < r.n_points; i += 1) {
+        rows.push({
+          curveIndex: entry.index,
+          curveLabel: entry.label,
+          unit: r.unit,
+          qhPt: r.quad_hill.points[i],
+          qPt: r.williamson_quad.points[i],
+          hPt: r.simple_hill.points[i],
+        });
+      }
+    }
+
+    if (state.sortByConc) {
+      rows.sort(
+        (a, b) =>
+          a.qhPt.ligand_total - b.qhPt.ligand_total || a.curveIndex - b.curveIndex,
+      );
+    }
+
+    els.pointsTableBody.innerHTML = '';
+    for (const row of rows) {
+      const { curveIndex, unit, qhPt, qPt, hPt } = row;
+      const tr = document.createElement('tr');
+      tr.dataset.curveIndex = String(curveIndex);
+
+      const tdIdx = document.createElement('td');
+      tdIdx.className = 'mono';
+      tdIdx.textContent = `${curveIndex}.${qhPt.index + 1}`;
+      tr.appendChild(tdIdx);
+
+      const tdCurve = document.createElement('td');
+      tdCurve.innerHTML = `<span class="curve-pill curve-pill-${curveIndex}">#${curveIndex}</span>`;
+      tr.appendChild(tdCurve);
+
+      const cells = [
+        `${fmtSig(qhPt.ligand_total, 4)} ${unit}`,
+        qhPt.delta_obs.toFixed(4),
+        `${fmtSig(qhPt.ligand_free, 4)} ${unit}`,
+        `${qhPt.depletion_pct.toFixed(1)}%`,
+        qhPt.occupancy_theta.toFixed(4),
+        qhPt.delta_pred.toFixed(4),
+        `${qhPt.residual >= 0 ? '+' : ''}${qhPt.residual.toFixed(4)}`,
+        `${qPt.residual >= 0 ? '+' : ''}${qPt.residual.toFixed(4)}`,
+        `${hPt.residual >= 0 ? '+' : ''}${hPt.residual.toFixed(4)}`,
+      ];
+      cells.forEach((text) => {
+        const td = document.createElement('td');
+        td.textContent = text;
+        tr.appendChild(td);
+      });
+      els.pointsTableBody.appendChild(tr);
+    }
+  }
+
+  function runFitFromUI() {
+    const api = wasmApi;
+    if (!api) return;
+    saveEditorToDraft(state.activeCurveTab);
+
+    const activeIndices = state.compareEnabled ? [1, 2] : [1];
+    const parsedCurves = [];
+    let anyError = false;
+
+    for (const idx of activeIndices) {
+      try {
+        const indexedInput = parseDraftToIndexedInput(idx);
+        // Validate single curve through WASM to catch domain errors per curve independently
+        api.fit_titration_json(JSON.stringify(indexedInput.input));
+        state.drafts[idx].error = null;
+        parsedCurves.push(indexedInput);
+      } catch (err) {
+        state.drafts[idx].error = err instanceof Error ? err.message : String(err);
+        anyError = true;
+      }
+    }
+
+    // Show active curve's error, or if active curve is valid but other curve has an error, inform clearly
+    const activeErr = state.drafts[state.activeCurveTab].error;
+    if (activeErr) {
+      setErrorBanner(activeErr);
+    } else if (anyError) {
+      const otherIdx = state.activeCurveTab === 1 ? 2 : 1;
+      setErrorBanner(`Curve #${otherIdx} needs attention: ${state.drafts[otherIdx].error}`);
+    } else {
+      setErrorBanner(null);
+    }
+
+    if (anyError || parsedCurves.length === 0) {
+      return;
+    }
+
+    try {
+      const reportJson = api.fit_comparison_json(JSON.stringify({ curves: parsedCurves }));
+      const cmpReport = JSON.parse(reportJson);
+      const cmpCurves = JSON.parse(api.sample_comparison_curves_json(reportJson));
+
+      state.comparisonReport = cmpReport;
+      state.comparisonCurves = cmpCurves;
+      renderSummaryCards(cmpReport);
+      renderModelTable(cmpReport);
+      renderPointsTable(cmpReport);
+      redrawPlot();
+      globalThis.__nmrLastReport = cmpReport;
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  let fitTimer = null;
+  function scheduleFit() {
+    state.activePairId = null;
+    updatePairHighlight();
+    if (fitTimer) clearTimeout(fitTimer);
+    fitTimer = setTimeout(runFitFromUI, 110);
+  }
+
+  function updatePairHighlight() {
+    for (const btn of els.comparisonPresetList.querySelectorAll('.preset-btn')) {
+      btn.classList.toggle('active', btn.dataset.pairId === state.activePairId);
+    }
+  }
+
+  function loadComparisonPreset(pairId) {
+    const pair = state.comparisonPresets.find((p) => p.id === pairId);
+    if (!pair || pair.curves.length < 2) return;
+    state.activePairId = pairId;
+    state.compareEnabled = true;
+    els.compareModeToggle.checked = true;
+    populateDraftFromPreset(1, pair.curves[0]);
+    populateDraftFromPreset(2, pair.curves[1]);
+    updateCurveTabUI();
+    hydrateEditorFromDraft(state.activeCurveTab);
+    updatePairHighlight();
+    runFitFromUI();
+  }
+
+  function loadSingleMockIntoActive(presetId) {
+    const preset = state.presets.find((p) => p.id === presetId);
+    if (!preset) return;
+    state.activePairId = null;
+    updatePairHighlight();
+    populateDraftFromPreset(state.activeCurveTab, preset);
+    hydrateEditorFromDraft(state.activeCurveTab);
+    runFitFromUI();
+  }
+
+  function setInputMode(mode) {
+    const draft = state.drafts[state.activeCurveTab];
+    saveEditorToDraft(state.activeCurveTab);
+    draft.inputMode = mode;
+    applyInputModeUI(mode);
+  }
+
+  function setPointsFilter(filter) {
+    state.pointsFilter = filter;
+    els.filterAllBtn.classList.toggle('active', filter === 'all');
+    els.filterC1Btn.classList.toggle('active', filter === '1');
+    els.filterC2Btn.classList.toggle('active', filter === '2');
+    if (state.comparisonReport) {
+      renderPointsTable(state.comparisonReport);
+    }
+  }
+
+  // Event listeners
+  els.curveTab1.addEventListener('click', () => switchCurveTab(1));
+  els.curveTab2.addEventListener('click', () => switchCurveTab(2));
+
+  els.compareModeToggle.addEventListener('change', () => {
+    saveEditorToDraft(state.activeCurveTab);
+    state.compareEnabled = els.compareModeToggle.checked;
+    if (!state.compareEnabled && state.activeCurveTab === 2) {
+      state.activeCurveTab = 1;
+      hydrateEditorFromDraft(1);
+    }
+    updateCurveTabUI();
+    runFitFromUI();
+  });
+
+  els.tabSeparate.addEventListener('click', () => setInputMode('separate'));
+  els.tabPaste.addEventListener('click', () => setInputMode('paste'));
+  els.curveLabelInput.addEventListener('input', scheduleFit);
+  els.ptInput.addEventListener('input', scheduleFit);
+  els.unitSelect.addEventListener('change', scheduleFit);
+  els.concsInput.addEventListener('input', scheduleFit);
+  els.shiftsInput.addEventListener('input', scheduleFit);
+  els.pasteInput.addEventListener('input', scheduleFit);
+  els.fitNowBtn.addEventListener('click', runFitFromUI);
+
+  // Drag & drop + file browse into active curve
+  const handleFile = async (file) => {
+    if (!file) return;
+    const text = await file.text();
+    state.activePairId = null;
+    updatePairHighlight();
+    const draft = state.drafts[state.activeCurveTab];
+    draft.inputMode = 'paste';
+    draft.pasteText = text;
+    applyInputModeUI('paste');
+    els.pasteInput.value = text;
+    runFitFromUI();
+  };
+
+  els.dropzone.addEventListener('click', () => els.fileInput.click());
+  els.dropzone.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      els.fileInput.click();
+    }
+  });
+  els.fileInput.addEventListener('change', () => {
+    const file = els.fileInput.files?.[0];
+    if (file) handleFile(file);
+  });
+  els.dropzone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    els.dropzone.classList.add('dragover');
+  });
+  els.dropzone.addEventListener('dragleave', () => {
+    els.dropzone.classList.remove('dragover');
+  });
+  els.dropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    els.dropzone.classList.remove('dragover');
+    const file = e.dataTransfer?.files?.[0];
+    if (file) handleFile(file);
+  });
+
+  // Plot controls
+  els.scaleLinearBtn.addEventListener('click', () => {
+    state.logX = false;
+    els.scaleLinearBtn.classList.add('active');
+    els.scaleLogBtn.classList.remove('active');
+    redrawPlot();
+  });
+  els.scaleLogBtn.addEventListener('click', () => {
+    state.logX = true;
+    els.scaleLogBtn.classList.add('active');
+    els.scaleLinearBtn.classList.remove('active');
+    redrawPlot();
+  });
+  els.yRawBtn.addEventListener('click', () => {
+    state.normalized = false;
+    els.yRawBtn.classList.add('active');
+    els.yNormBtn.classList.remove('active');
+    redrawPlot();
+  });
+  els.yNormBtn.addEventListener('click', () => {
+    state.normalized = true;
+    els.yNormBtn.classList.add('active');
+    els.yRawBtn.classList.remove('active');
+    redrawPlot();
+  });
+  els.toggleHill.addEventListener('change', () => {
+    state.showHill = els.toggleHill.checked;
+    redrawPlot();
+  });
+  els.toggleQuad.addEventListener('change', () => {
+    state.showQuad = els.toggleQuad.checked;
+    redrawPlot();
+  });
+  els.toggleQuadHill.addEventListener('change', () => {
+    state.showQuadHill = els.toggleQuadHill.checked;
+    redrawPlot();
+  });
+
+  // Points table filter & sort controls
+  els.filterAllBtn.addEventListener('click', () => setPointsFilter('all'));
+  els.filterC1Btn.addEventListener('click', () => setPointsFilter('1'));
+  els.filterC2Btn.addEventListener('click', () => setPointsFilter('2'));
+
+  els.sortInputBtn.addEventListener('click', () => {
+    state.sortByConc = false;
+    els.sortInputBtn.classList.add('active');
+    els.sortConcBtn.classList.remove('active');
+    if (state.comparisonReport) renderPointsTable(state.comparisonReport);
+  });
+  els.sortConcBtn.addEventListener('click', () => {
+    state.sortByConc = true;
+    els.sortConcBtn.classList.add('active');
+    els.sortInputBtn.classList.remove('active');
+    if (state.comparisonReport) renderPointsTable(state.comparisonReport);
+  });
+
+  // Exports
+  els.exportSvgBtn.addEventListener('click', () => {
+    if (!state.svgEl) return;
+    const svgText = serializeStandaloneSvg(state.svgEl);
+    globalThis.__nmrLastExportedSvg = svgText;
+    triggerDownload(svgText, 'nmr-csp-comparison.svg', 'image/svg+xml;charset=utf-8');
+  });
+
+  els.exportPngBtn.addEventListener('click', async () => {
+    if (!state.svgEl) return;
+    await exportPng300Dpi(state.svgEl, 'nmr-csp-comparison-300dpi.png');
+  });
+
+  els.exportCsvBtn.addEventListener('click', () => {
+    if (!state.comparisonReport) return;
+    const csv = buildCsvExport(state.comparisonReport);
+    globalThis.__nmrLastExportedCsv = csv;
+    triggerDownload(csv, 'nmr-csp-comparison-report.csv', 'text/csv;charset=utf-8');
+  });
+
+  els.exportJsonBtn.addEventListener('click', () => {
+    if (!state.comparisonReport) return;
+    const json = JSON.stringify(state.comparisonReport, null, 2);
+    globalThis.__nmrLastExportedJson = json;
+    triggerDownload(json, 'nmr-csp-comparison-report.json', 'application/json;charset=utf-8');
+  });
+
+  els.copyMdBtn.addEventListener('click', async () => {
+    if (!state.comparisonReport) return;
+    const md = buildMarkdownSummary(state.comparisonReport);
+    globalThis.__nmrLastMarkdownSummary = md;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(md);
+      }
+    } catch {
+      // Clipboard may be restricted in headless contexts
+    }
+    els.copyStatus.classList.remove('hidden');
+    setTimeout(() => els.copyStatus.classList.add('hidden'), 1800);
+  });
+
+  // Boot WASM & preload default comparison pair
+  try {
+    const api = await initWasmEngine();
+    state.comparisonPresets = JSON.parse(api.list_comparison_presets_json());
+    state.presets = JSON.parse(api.list_presets_json());
+
+    els.comparisonPresetList.innerHTML = '';
+    for (const pair of state.comparisonPresets) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'preset-btn';
+      btn.dataset.pairId = pair.id;
+      const title = document.createElement('span');
+      title.className = 'preset-name';
+      title.textContent = pair.name;
+      const sub = document.createElement('span');
+      sub.className = 'preset-sub';
+      sub.textContent = pair.subtitle;
+      btn.appendChild(title);
+      btn.appendChild(sub);
+      btn.addEventListener('click', () => loadComparisonPreset(pair.id));
+      els.comparisonPresetList.appendChild(btn);
+    }
+
+    els.presetList.innerHTML = '';
+    for (const preset of state.presets) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'preset-btn';
+      btn.dataset.presetId = preset.id;
+      const title = document.createElement('span');
+      title.className = 'preset-name';
+      title.textContent = preset.name;
+      const sub = document.createElement('span');
+      sub.className = 'preset-sub';
+      sub.textContent = preset.subtitle;
+      btn.appendChild(title);
+      btn.appendChild(sub);
+      btn.addEventListener('click', () => loadSingleMockIntoActive(preset.id));
+      els.presetList.appendChild(btn);
+    }
+
+    loadComparisonPreset('depletion-vs-aggregation');
+    globalThis.__nmrAppReady = true;
+  } catch (err) {
+    setErrorBanner(
+      `Failed to initialize WASM solver: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+}
+
+boot();

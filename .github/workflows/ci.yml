@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  rust-wasm-and-python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check Rust formatting
+        run: cargo fmt --all -- --check
+      - name: Run Clippy on workspace and wasm32 target
+        run: |
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo clippy --locked -p nmr-wasm --target wasm32-unknown-unknown --lib -- -D warnings
+      - name: Run Rust workspace tests
+        run: cargo test --locked --workspace
+      - name: Build CLI and run Python bridge tests
+        run: |
+          python -m pip install pytest
+          cargo build --locked --release -p nmr-cli
+          NMR_FIT_BIN="$PWD/target/release/nmr-fit" PYTHONPATH=python pytest -v tests/test_python_bridge.py
+      - name: Build single-file offline WASM bundle
+        run: |
+          node scripts/build.mjs
+          test -s dist/index.html

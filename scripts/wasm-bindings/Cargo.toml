@@ -1,0 +1,10 @@
+[package]
+name = "nmr-wasm-bindings"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+wasm-bindgen-cli-support = "0.2"
+
+[workspace]

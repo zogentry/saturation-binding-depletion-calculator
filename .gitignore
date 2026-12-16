@@ -1,0 +1,11 @@
+target/
+scripts/wasm-bindings/target/
+dist/
+.engine/
+.bundle/
+node_modules/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+*.log

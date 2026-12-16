@@ -1,0 +1,18 @@
+[workspace]
+members = [
+  "crates/nmr-core",
+  "crates/nmr-cli",
+  "crates/nmr-wasm",
+]
+resolver = "2"
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/zogentry/nmr-csp-fitter"
+
+[profile.release]
+lto = true
+opt-level = "z"
+codegen-units = 1

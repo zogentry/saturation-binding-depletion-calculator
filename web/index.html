@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NMR CSP Ligand-Depletion Fitter</title>
+  <meta
+    name="description"
+    content="Offline-capable Rust/WASM NMR chemical shift perturbation (CSP) multi-curve binding isotherm and ligand-depletion fitting workbench."
+  />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <h1>NMR CSP Ligand-Depletion Fitter</h1>
+        <p>Side-by-side 1:1 Williamson quadratic &amp; depletion-corrected Hill workbench · 100% offline WASM solver</p>
+      </div>
+      <div class="topbar-actions">
+        <a
+          id="github-link"
+          class="btn"
+          href="https://github.com/zogentry/nmr-csp-fitter"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          GitHub
+        </a>
+        <button id="methods-toggle" class="btn" type="button" aria-expanded="false">
+          Methods &amp; Equations
+        </button>
+        <button id="theme-toggle" class="btn" type="button" aria-label="Toggle Light or Dark theme">
+          Dark Theme
+        </button>
+      </div>
+    </header>
+
+    <section id="methods-drawer" class="methods-drawer hidden" aria-label="Methods and Equations">
+      <div class="methods-grid">
+        <div class="methods-box">
+          <h3>1. Simple Hill (Non-Depleted)</h3>
+          <div class="eq-block">Δδ(L_t) = Δδ_max · L_t^n / (K_d^n + L_t^n)</div>
+          <p>Assumes [L]_free ≈ [L]_t. When [P]_t / K_d is large, ligand depletion makes the transition artificially steep, inflating apparent Hill n.</p>
+        </div>
+        <div class="methods-box">
+          <h3>2. Williamson 1:1 Quadratic (Eq. 6)</h3>
+          <div class="eq-block">Δδ = Δδ_max · ((P_t + L_t + K_d) − √((P_t + L_t + K_d)² − 4·P_t·L_t)) / (2·P_t)</div>
+          <p>Exact analytical 1:1 mass-balance solution (Prog. Nucl. Magn. Reson. Spectrosc. 2013, 73, 1–16) evaluated via cancellation-free discriminant form.</p>
+        </div>
+        <div class="methods-box">
+          <h3>3. Depletion-Corrected Quad + Hill</h3>
+          <div class="eq-block">L_f + P_t · L_f^n / (K_d^n + L_f^n) = L_t  ⇒  Δδ = Δδ_max · L_f^n / (K_d^n + L_f^n)</div>
+          <p>Solves exact free ligand [L]_free ∈ [0, L_t] via safeguarded Newton-bisection, separating stoichiometric depletion from true residual steepness.</p>
+        </div>
+        <div class="methods-box">
+          <h3>4. Comparison, Normalization &amp; Diagnostics</h3>
+          <div class="eq-block">Δδ_norm = Δδ / Δδ_max(Quad+Hill) · SE = √(diag(s² · (JᵀJ)⁻¹))</div>
+          <p>Normalizing by each curve's fitted Δδ_max places titrations with distinct CSP amplitudes on a shared fractional saturation axis [0, 1] while preserving exact residual proportions. Tiers on n_corr: ≤ 1.15 clean 1:1, ≤ 1.30 mild, ≤ 1.50 caution, &gt; 1.50 aggregation risk.</p>
+        </div>
+      </div>
+    </section>
+
+    <main class="workbench">
+      <aside class="sidebar">
+        <section class="card">
+          <div class="card-header">
+            <h2 class="card-title">Synthetic Comparison Pairs</h2>
+            <span class="badge badge-muted">100% Mock Data</span>
+          </div>
+          <div class="card-body">
+            <div id="comparison-preset-list" class="pair-list"></div>
+
+            <div class="sub-divider">
+              <span>Individual Mock Curves</span>
+              <span id="mock-target-hint" class="mono">→ active #1</span>
+            </div>
+            <div id="preset-list" class="preset-grid"></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <h2 class="card-title">Titration Data Input</h2>
+            <label class="compare-toggle" for="compare-mode-toggle">
+              <input id="compare-mode-toggle" type="checkbox" checked />
+              <span>Compare 2 Curves</span>
+            </label>
+          </div>
+          <div class="card-body">
+            <div class="curve-selector-row">
+              <div class="btn-segmented curve-segmented" role="tablist" aria-label="Active curve editor">
+                <button id="curve-tab-1" class="active" type="button" role="tab" aria-selected="true" data-curve-tab="1">
+                  <span class="curve-dot curve-dot-1"></span>
+                  <span>#1 Curve 1</span>
+                </button>
+                <button id="curve-tab-2" type="button" role="tab" aria-selected="false" data-curve-tab="2">
+                  <span class="curve-dot curve-dot-2"></span>
+                  <span>#2 Curve 2</span>
+                </button>
+              </div>
+              <span id="point-count-badge" class="badge badge-muted mono">0 pts</span>
+            </div>
+
+            <div class="field" style="margin-bottom: 10px;">
+              <label for="curve-label-input">Curve Label</label>
+              <input id="curve-label-input" type="text" placeholder="e.g. Mock 1:1 Depleted" />
+            </div>
+
+            <div class="field-row">
+              <div class="field">
+                <label for="pt-input">[P]_t (Macromolecule Conc.)</label>
+                <input id="pt-input" type="number" step="any" min="0" value="50" />
+              </div>
+              <div class="field">
+                <label for="unit-select">Unit</label>
+                <select id="unit-select">
+                  <option value="µM" selected>µM</option>
+                  <option value="nM">nM</option>
+                  <option value="mM">mM</option>
+                </select>
+              </div>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px;">
+              <div class="btn-segmented" role="tablist" aria-label="Data entry mode">
+                <button id="tab-separate" class="active" type="button" role="tab" aria-selected="true">
+                  Separate Columns
+                </button>
+                <button id="tab-paste" type="button" role="tab" aria-selected="false">
+                  2-Col TSV / CSV
+                </button>
+              </div>
+            </div>
+
+            <div id="panel-separate" class="dual-inputs">
+              <div class="field">
+                <label for="concs-input">[L]_t values</label>
+                <textarea id="concs-input" spellcheck="false" placeholder="0, 25, 50, 100, ..."></textarea>
+              </div>
+              <div class="field">
+                <label for="shifts-input">Δδ (ppm)</label>
+                <textarea id="shifts-input" spellcheck="false" placeholder="0.00, 0.25, ..."></textarea>
+              </div>
+            </div>
+
+            <div id="panel-paste" class="hidden">
+              <div class="field">
+                <label for="paste-input">Paste 2 columns ([L]_t &amp; Δδ from Excel / TopSpin / Mnova)</label>
+                <textarea
+                  id="paste-input"
+                  spellcheck="false"
+                  placeholder="0&#9;0.00&#10;25&#9;0.25&#10;50&#9;0.45"
+                ></textarea>
+              </div>
+            </div>
+
+            <div id="file-dropzone" class="dropzone" tabindex="0" role="button" aria-label="Drop or select CSV or TSV titration file">
+              Drop <strong>.csv</strong> / <strong>.tsv</strong> file here or click to browse
+              <input id="file-input" type="file" accept=".csv,.tsv,.txt" class="hidden" />
+            </div>
+
+            <div id="validation-error" class="alert-error hidden" role="alert"></div>
+
+            <div class="input-footer">
+              <span style="font-size:11.5px; color:var(--text-subtle);">Auto-fits on edit</span>
+              <button id="fit-now-btn" class="btn btn-primary btn-sm" type="button">Fit Models</button>
+            </div>
+          </div>
+        </section>
+      </aside>
+
+      <div class="main-col">
+        <section id="kpi-compare-section" class="compare-summary" aria-label="Side-by-Side Fit Summary">
+          <div id="curve-cards-grid" class="curve-cards-grid">
+            <div class="curve-summary-card curve-summary-card--1">
+              <div class="curve-card-header">
+                <span class="curve-pill curve-pill-1">#1</span>
+                <span class="curve-card-title">Loading WASM…</span>
+              </div>
+              <p class="diag-summary">Initializing Rust/WASM fitting engine…</p>
+            </div>
+          </div>
+          <div id="comparison-delta-bar" class="delta-bar hidden" aria-label="Comparison Deltas"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <h2 class="card-title">Binding Isotherm &amp; Synchronized Residuals</h2>
+            <div class="plot-controls">
+              <div class="btn-segmented" role="group" aria-label="Ligand axis scale">
+                <button id="scale-linear-btn" class="active" type="button">Linear X</button>
+                <button id="scale-log-btn" type="button">Log₁₀ X</button>
+              </div>
+              <div class="btn-segmented" role="group" aria-label="Response Y-axis normalization">
+                <button id="y-raw-btn" class="active" type="button">Raw Δδ (ppm)</button>
+                <button id="y-norm-btn" type="button">Normalized Δδ / Δδ_max</button>
+              </div>
+              <div class="curve-toggles">
+                <label class="curve-check">
+                  <input id="toggle-quad-hill" type="checkbox" checked />
+                  <span class="swatch swatch-solid"></span>Quad+Hill
+                </label>
+                <label class="curve-check">
+                  <input id="toggle-quad" type="checkbox" checked />
+                  <span class="swatch swatch-dotted"></span>Quad (n=1)
+                </label>
+                <label class="curve-check">
+                  <input id="toggle-hill" type="checkbox" checked />
+                  <span class="swatch swatch-dashed"></span>Simple Hill
+                </label>
+              </div>
+              <div class="export-buttons">
+                <button id="export-svg-btn" class="btn btn-sm" type="button">Export SVG</button>
+                <button id="export-png-btn" class="btn btn-sm" type="button">Export 300-DPI PNG</button>
+              </div>
+            </div>
+          </div>
+          <div id="plot-stage" class="plot-stage">
+            <div id="plot-tooltip" class="plot-tooltip hidden"></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <h2 class="card-title">Model Comparison</h2>
+            <div class="export-buttons">
+              <button id="export-csv-btn" class="btn btn-sm" type="button">Export CSV</button>
+              <button id="export-json-btn" class="btn btn-sm" type="button">Export JSON</button>
+              <button id="copy-md-btn" class="btn btn-sm" type="button">Copy Markdown Summary</button>
+              <span id="copy-status" class="badge badge-muted hidden">Copied</span>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table id="model-table" class="data-table">
+              <thead>
+                <tr>
+                  <th>Curve</th>
+                  <th>Model</th>
+                  <th>Δδ_max ± SE</th>
+                  <th>K_d ± SE</th>
+                  <th>Hill n ± SE</th>
+                  <th>RMSE</th>
+                  <th>R²</th>
+                  <th>AICc</th>
+                  <th>BIC</th>
+                  <th>ΔAICc</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <h2 class="card-title">Point-by-Point Depletion &amp; Residual Diagnostics</h2>
+            <div class="plot-controls">
+              <div class="btn-segmented" role="group" aria-label="Filter points by curve">
+                <button id="filter-all-btn" class="active" type="button" data-filter-curve="all">All Curves</button>
+                <button id="filter-c1-btn" type="button" data-filter-curve="1">#1 Curve 1</button>
+                <button id="filter-c2-btn" type="button" data-filter-curve="2">#2 Curve 2</button>
+              </div>
+              <div class="btn-segmented" role="group" aria-label="Point table sort order">
+                <button id="sort-input-btn" class="active" type="button">Input Order</button>
+                <button id="sort-conc-btn" type="button">Sorted [L]_t</button>
+              </div>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table id="points-table" class="data-table">
+              <thead>
+                <tr>
+                  <th>Idx</th>
+                  <th>Curve</th>
+                  <th>[L]_t</th>
+                  <th>Δδ_obs</th>
+                  <th>[L]_free (Q+H)</th>
+                  <th>% Depletion</th>
+                  <th>Occupancy θ</th>
+                  <th>Δδ_pred (Q+H)</th>
+                  <th>Res (Q+H)</th>
+                  <th>Res (Quad)</th>
+                  <th>Res (Hill)</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
