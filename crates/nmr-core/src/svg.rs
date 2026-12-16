@@ -13,6 +13,8 @@ pub struct SvgOptions {
     pub show_quad: bool,
     pub show_quad_hill: bool,
     pub title: Option<String>,
+    pub signal_label: Option<String>,
+    pub normalized_label: Option<String>,
 }
 
 impl Default for SvgOptions {
@@ -24,6 +26,8 @@ impl Default for SvgOptions {
             show_quad: true,
             show_quad_hill: true,
             title: None,
+            signal_label: None,
+            normalized_label: None,
         }
     }
 }
@@ -223,7 +227,7 @@ pub fn render_svg(
     let mut svg = String::with_capacity(16_384);
     writeln!(
         svg,
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {width} {height}\" width=\"{width}\" height=\"{height}\" role=\"img\" aria-label=\"NMR CSP Binding Isotherm and Residuals\">"
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {width} {height}\" width=\"{width}\" height=\"{height}\" role=\"img\" aria-label=\"Saturation-Binding Isotherm and Residuals\">"
     )
     .ok();
     writeln!(
@@ -251,13 +255,13 @@ pub fn render_svg(
 
     let title_text = options.title.clone().unwrap_or_else(|| {
         format!(
-            "NMR CSP Binding Isotherm ([P]_t = {} {})",
+            "Saturation-Binding Isotherm ([P]_t = {} {})",
             format_significant(report.protein_conc, 4),
             report.unit
         )
     });
     let subtitle_text = format!(
-        "Quad+Hill: Kd = {} {} | n = {:.2} | dmax = {:.3} | R2 = {:.4} | {}",
+        "Quad+Hill: Kd = {} {} | n = {:.2} | R_max = {:.3} | R2 = {:.4} | {}",
         format_significant(report.quad_hill.kd.value, 3),
         report.unit,
         report.quad_hill.hill_n.value,
@@ -518,7 +522,7 @@ pub fn render_svg(
     .ok();
     writeln!(
         svg,
-        "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"#2563eb\" stroke-width=\"2\" stroke-dasharray=\"3 3\"/><text class=\"legend\" x=\"{:.2}\" y=\"{:.2}\">Williamson Quad (n = 1)</text>",
+        "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"#2563eb\" stroke-width=\"2\" stroke-dasharray=\"3 3\"/><text class=\"legend\" x=\"{:.2}\" y=\"{:.2}\">1:1 Quad (n = 1)</text>",
         leg_x + 10.0,
         leg_y + 53.0,
         leg_x + 26.0,
@@ -541,9 +545,15 @@ pub fn render_svg(
     .ok();
 
     let y_axis_label = if options.normalized {
-        "Normalized CSP Δδ / Δδ_max"
+        options
+            .normalized_label
+            .as_deref()
+            .unwrap_or("Normalized Response R / R_max")
     } else {
-        "CSP Response Δδ (ppm)"
+        options
+            .signal_label
+            .as_deref()
+            .unwrap_or("Binding Response R (a.u.)")
     };
     let res_axis_label = if options.normalized {
         "Norm. Res."
@@ -561,8 +571,9 @@ pub fn render_svg(
     .ok();
     writeln!(
         svg,
-        "<text class=\"label\" transform=\"translate(22 {:.2}) rotate(-90)\" text-anchor=\"middle\">{y_axis_label}</text>",
-        top_y0 + top_h * 0.5
+        "<text class=\"label\" transform=\"translate(22 {:.2}) rotate(-90)\" text-anchor=\"middle\">{}</text>",
+        top_y0 + top_h * 0.5,
+        escape_xml(y_axis_label)
     )
     .ok();
     writeln!(
@@ -577,7 +588,7 @@ pub fn render_svg(
 }
 
 /// Publication-grade single or dual-curve SVG renderer with synchronized residuals
-/// and optional `Δδ / Δδ_max` normalization.
+/// and optional `R / R_max` normalization.
 pub fn render_comparison_svg(
     comparison: &ComparisonReport,
     config: &FitConfig,
@@ -699,10 +710,12 @@ pub fn render_comparison_svg(
     let c1 = &comparison.curves[0];
     let c2 = &comparison.curves[1];
 
-    let title_text = options
-        .title
-        .clone()
-        .unwrap_or_else(|| format!("NMR CSP Comparison: #1 {} vs #2 {}", c1.label, c2.label));
+    let title_text = options.title.clone().unwrap_or_else(|| {
+        format!(
+            "Saturation-Binding Comparison: #1 {} vs #2 {}",
+            c1.label, c2.label
+        )
+    });
 
     let subtitle_text = if let Some(metrics) = &comparison.comparison {
         let ratio_str = if metrics.same_unit {
@@ -728,7 +741,7 @@ pub fn render_comparison_svg(
     let mut svg = String::with_capacity(24_576);
     writeln!(
         svg,
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {width} {height}\" width=\"{width}\" height=\"{height}\" role=\"img\" aria-label=\"NMR CSP Multi-Curve Binding Isotherm Comparison and Residuals\">"
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {width} {height}\" width=\"{width}\" height=\"{height}\" role=\"img\" aria-label=\"Saturation-Binding Multi-Curve Isotherm Comparison and Residuals\">"
     )
     .ok();
     writeln!(
@@ -1054,9 +1067,15 @@ pub fn render_comparison_svg(
         format!("{} / {}", c1.report.unit, c2.report.unit)
     };
     let y_axis_label = if options.normalized {
-        "Normalized CSP Δδ / Δδ_max"
+        options
+            .normalized_label
+            .as_deref()
+            .unwrap_or("Normalized Response R / R_max")
     } else {
-        "CSP Response Δδ (ppm)"
+        options
+            .signal_label
+            .as_deref()
+            .unwrap_or("Binding Response R (a.u.)")
     };
     let res_axis_label = if options.normalized {
         "Norm. Res."
@@ -1074,8 +1093,9 @@ pub fn render_comparison_svg(
     .ok();
     writeln!(
         svg,
-        "<text class=\"label\" transform=\"translate(22 {:.2}) rotate(-90)\" text-anchor=\"middle\">{y_axis_label}</text>",
-        top_y0 + top_h * 0.5
+        "<text class=\"label\" transform=\"translate(22 {:.2}) rotate(-90)\" text-anchor=\"middle\">{}</text>",
+        top_y0 + top_h * 0.5,
+        escape_xml(y_axis_label)
     )
     .ok();
     writeln!(

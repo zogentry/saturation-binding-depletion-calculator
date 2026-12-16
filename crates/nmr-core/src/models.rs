@@ -37,7 +37,7 @@ impl ModelName {
     pub fn label(self) -> &'static str {
         match self {
             Self::SimpleHill => "Simple Hill",
-            Self::WilliamsonQuad => "Williamson Quad (n=1)",
+            Self::WilliamsonQuad => "1:1 Quad (n=1)",
             Self::QuadHill => "Quad + Hill",
         }
     }
@@ -273,7 +273,7 @@ impl TitrationInput {
         }
         if ligand_concs_um.len() != delta_shifts.len() {
             return Err(ValidationError::new(format!(
-                "Length mismatch: {} ligand concentrations vs {} chemical shifts.",
+                "Length mismatch: {} ligand concentrations vs {} response values.",
                 ligand_concs_um.len(),
                 delta_shifts.len()
             )));
@@ -306,7 +306,7 @@ impl TitrationInput {
         for (idx, &shift) in delta_shifts.iter().enumerate() {
             if !shift.is_finite() {
                 return Err(ValidationError::new(format!(
-                    "Invalid chemical shift at index {idx}: must be finite."
+                    "Invalid binding response at index {idx}: must be finite."
                 )));
             }
             if shift < min_shift {
@@ -318,7 +318,7 @@ impl TitrationInput {
         }
         if !(max_shift > 0.0 && (max_shift - min_shift) > 0.0) {
             return Err(ValidationError::new(
-                "Chemical shifts must exhibit positive binding response variation.",
+                "Binding responses must exhibit positive variation.",
             ));
         }
 

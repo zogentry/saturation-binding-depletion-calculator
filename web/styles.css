@@ -442,6 +442,17 @@ body {
   border: 1px solid var(--curve2);
 }
 
+.signal-readout-field {
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.signal-readout-field select {
+  font-family: inherit;
+  font-weight: 600;
+}
+
 .field-row {
   display: grid;
   grid-template-columns: 1fr 96px;

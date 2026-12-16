@@ -173,32 +173,62 @@ mod tests {
         assert_eq!(pairs[1].id, "protein-conc-control");
         assert_eq!(pairs[2].id, "tight-vs-weak-1to1");
 
-        // Pair 1: Depletion vs Aggregation
+        // Pair 1: True Potent 1:1 vs. Aggregator
+        assert_eq!(pairs[0].name, "True Potent 1:1 vs. Aggregator");
         let p1_rep = fit_comparison(&pairs[0].to_comparison_input().unwrap(), &cfg).unwrap();
         assert_eq!(p1_rep.curves.len(), 2);
         let c1 = &p1_rep.curves[0].report;
         let c2 = &p1_rep.curves[1].report;
         assert!(
-            c1.simple_hill.hill_n.value > 1.30,
-            "Mock 1:1 depleted should inflate Simple Hill n, got {}",
+            c1.simple_hill.hill_n.value >= 1.75,
+            "True Potent 1:1 Hit should inflate Simple Hill n >= 1.75, got {}",
             c1.simple_hill.hill_n.value
         );
         assert!(
-            (c1.quad_hill.hill_n.value - 1.0).abs() < 0.08,
-            "Mock 1:1 depleted Quad+Hill n should recover ~1.0, got {}",
+            (0.95..=1.08).contains(&c1.quad_hill.hill_n.value),
+            "True Potent 1:1 Hit Quad+Hill n should rescue to [0.95, 1.08], got {}",
             c1.quad_hill.hill_n.value
         );
-        assert_eq!(c1.diagnostic.severity, DiagnosticSeverity::Clean);
         assert!(
-            (c2.quad_hill.hill_n.value - 1.95).abs() < 0.08,
-            "Mock aggregator Quad+Hill n should stay ~1.95, got {}",
+            (c1.quad_hill.kd.value - 2.5).abs() < 0.35,
+            "True Potent 1:1 Hit Quad+Hill Kd should recover ~2.5 uM, got {}",
+            c1.quad_hill.kd.value
+        );
+        assert_eq!(c1.diagnostic.severity, DiagnosticSeverity::Clean);
+        assert_eq!(c1.diagnostic.badge, "True 1:1 Hit — Rescued (n <= 1.15)");
+        assert_eq!(
+            c1.diagnostic.headline,
+            "Apparent steepness is ligand depletion — potent true 1:1 binder"
+        );
+
+        assert!(
+            c2.simple_hill.hill_n.value >= 1.9,
+            "True Aggregator Simple Hill n should stay >= 1.9, got {}",
+            c2.simple_hill.hill_n.value
+        );
+        assert!(
+            c2.quad_hill.hill_n.value >= 1.85,
+            "True Aggregator Quad+Hill n should stay >= 1.85, got {}",
             c2.quad_hill.hill_n.value
         );
         assert_eq!(c2.diagnostic.severity, DiagnosticSeverity::Risk);
+        assert_eq!(
+            c2.diagnostic.badge,
+            "Likely False Positive / Aggregator (n > 1.50)"
+        );
+        assert_eq!(
+            c2.diagnostic.headline,
+            "Steep Hill slope persists after depletion correction — aggregation or cooperative artifact"
+        );
+
         let m1 = p1_rep.comparison.as_ref().unwrap();
         assert!(m1.same_unit);
-        assert!(m1.kd_ratio_2_over_1 > 2.5 && m1.kd_ratio_2_over_1 < 3.4);
-        assert!(m1.delta_hill_n > 0.8);
+        assert!(
+            m1.kd_ratio_2_over_1 > 18.0 && m1.kd_ratio_2_over_1 < 26.0,
+            "Expected Kd ratio ~22x (55 / 2.5), got {}",
+            m1.kd_ratio_2_over_1
+        );
+        assert!(m1.delta_hill_n > 0.85);
 
         // Pair 2: Protein Conc. Control (same true Kd = 35 uM at [P]_t = 20 vs 100 uM)
         let p2_rep = fit_comparison(&pairs[1].to_comparison_input().unwrap(), &cfg).unwrap();
@@ -219,6 +249,7 @@ mod tests {
         let weak = &p3_rep.curves[1].report;
         assert!((tight.williamson_quad.kd.value - 18.0).abs() < 2.0);
         assert!((weak.williamson_quad.kd.value - 240.0).abs() < 10.0);
+        assert_eq!(weak.diagnostic.badge, "Clean 1:1 Binding (n <= 1.15)");
         assert!(p3_rep.comparison.as_ref().unwrap().kd_ratio_2_over_1 > 10.0);
 
         // Shared sampling + raw & normalized SVG rendering
@@ -253,9 +284,22 @@ mod tests {
             assert!(svg.starts_with("<svg ") && svg.ends_with("</svg>\n"));
             assert!(!svg.contains("NaN"));
             if normalized {
-                assert!(svg.contains("Normalized CSP"));
+                assert!(svg.contains("Normalized Response R / R_max"));
+            } else {
+                assert!(svg.contains("Binding Response R (a.u.)"));
             }
         }
+
+        let custom_svg = render_comparison_svg(
+            &p1_rep,
+            &cfg,
+            &SvgOptions {
+                signal_label: Some("Polarization ΔmP (mP)".to_owned()),
+                ..SvgOptions::default()
+            },
+        )
+        .unwrap();
+        assert!(custom_svg.contains("Polarization ΔmP (mP)"));
     }
 
     #[test]

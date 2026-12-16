@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NMR CSP Ligand-Depletion Fitter</title>
+  <title>Saturation-Binding Assay Ligand-Depletion Calculator</title>
   <meta
     name="description"
-    content="Offline-capable Rust/WASM NMR chemical shift perturbation (CSP) multi-curve binding isotherm and ligand-depletion fitting workbench."
+    content="Offline-capable Rust/WASM saturation-binding assay ligand-depletion calculator separating true potent 1:1 hits from aggregation false positives (NMR CSP, FP, MST, SPR &amp; fluorescence)."
   />
   <link rel="stylesheet" href="./styles.css" />
 </head>
@@ -14,14 +14,14 @@
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
-        <h1>NMR CSP Ligand-Depletion Fitter</h1>
-        <p>Side-by-side 1:1 Williamson quadratic &amp; depletion-corrected Hill workbench · 100% offline WASM solver</p>
+        <h1>Saturation-Binding Assay Ligand-Depletion Calculator</h1>
+        <p>Separate true potent 1:1 hits from aggregation false positives when [P]_t ≳ K_d · NMR CSP, FP, MST, SPR &amp; fluorescence · 100% offline WASM</p>
       </div>
       <div class="topbar-actions">
         <a
           id="github-link"
           class="btn"
-          href="https://github.com/zogentry/nmr-csp-fitter"
+          href="https://github.com/zogentry/saturation-binding-depletion-calculator"
           target="_blank"
           rel="noopener noreferrer"
         >
@@ -39,24 +39,24 @@
     <section id="methods-drawer" class="methods-drawer hidden" aria-label="Methods and Equations">
       <div class="methods-grid">
         <div class="methods-box">
-          <h3>1. Simple Hill (Non-Depleted)</h3>
-          <div class="eq-block">Δδ(L_t) = Δδ_max · L_t^n / (K_d^n + L_t^n)</div>
-          <p>Assumes [L]_free ≈ [L]_t. When [P]_t / K_d is large, ligand depletion makes the transition artificially steep, inflating apparent Hill n.</p>
+          <h3>1. Hit-Triage Trap: Simple Hill (Non-Depleted)</h3>
+          <div class="eq-block">R(L_t) = R_max · L_t^n / (K_d^n + L_t^n)</div>
+          <p>Assumes [L]_free ≈ [L]_t. In any direct binding assay (NMR CSP, FP/anisotropy, MST, SPR/BLI, nanoDSF, fluorescence) run at [P]_t ≳ K_d, genuinely potent 1:1 tight binders deplete free ligand ([L]_free ≪ [L]_t), inflating naive Hill slopes (n_app ≈ 1.5–2.2+) and causing false-negative rejection in hit triage.</p>
         </div>
         <div class="methods-box">
-          <h3>2. Williamson 1:1 Quadratic (Eq. 6)</h3>
-          <div class="eq-block">Δδ = Δδ_max · ((P_t + L_t + K_d) − √((P_t + L_t + K_d)² − 4·P_t·L_t)) / (2·P_t)</div>
-          <p>Exact analytical 1:1 mass-balance solution (Prog. Nucl. Magn. Reson. Spectrosc. 2013, 73, 1–16) evaluated via cancellation-free discriminant form.</p>
+          <h3>2. Exact 1:1 Tight-Binding Quadratic</h3>
+          <div class="eq-block">R = R_max · ((P_t + L_t + K_d) − √((P_t + L_t + K_d)² − 4·P_t·L_t)) / (2·P_t)</div>
+          <p>Exact 1:1 mass-balance solution — <strong>Morrison (1969)</strong>, <em>Biochim. Biophys. Acta</em> 185, 269–286 &amp; <strong>Williamson (2013)</strong>, <em>Prog. Nucl. Magn. Reson. Spectrosc.</em> 73, 1–16 (Eq. 6) — evaluated via cancellation-free discriminant form.</p>
         </div>
         <div class="methods-box">
           <h3>3. Depletion-Corrected Quad + Hill</h3>
-          <div class="eq-block">L_f + P_t · L_f^n / (K_d^n + L_f^n) = L_t  ⇒  Δδ = Δδ_max · L_f^n / (K_d^n + L_f^n)</div>
-          <p>Solves exact free ligand [L]_free ∈ [0, L_t] via safeguarded Newton-bisection, separating stoichiometric depletion from true residual steepness.</p>
+          <div class="eq-block">L_f + P_t · L_f^n / (K_d^n + L_f^n) = L_t  ⇒  R = R_max · L_f^n / (K_d^n + L_f^n)</div>
+          <p>Solves exact free ligand [L]_free ∈ [0, L_t] via safeguarded Newton-bisection. Rescues potent 1:1 tight binders (n_corr ≈ 1.0) while exposing true colloidal aggregators or cooperative artifacts that stay steep (n_corr &gt; 1.5) even after depletion correction.</p>
         </div>
         <div class="methods-box">
-          <h3>4. Comparison, Normalization &amp; Diagnostics</h3>
-          <div class="eq-block">Δδ_norm = Δδ / Δδ_max(Quad+Hill) · SE = √(diag(s² · (JᵀJ)⁻¹))</div>
-          <p>Normalizing by each curve's fitted Δδ_max places titrations with distinct CSP amplitudes on a shared fractional saturation axis [0, 1] while preserving exact residual proportions. Tiers on n_corr: ≤ 1.15 clean 1:1, ≤ 1.30 mild, ≤ 1.50 caution, &gt; 1.50 aggregation risk.</p>
+          <h3>4. Normalization, Uncertainty &amp; Triage Tiers</h3>
+          <div class="eq-block">R_norm = R / R_max(Quad+Hill) · SE = √(diag(s² · (JᵀJ)⁻¹))</div>
+          <p>Normalizing by each curve's fitted R_max overlays titrations with distinct signal amplitudes on a shared fractional saturation axis [0, 1]. Tiers on n_corr: ≤ 1.15 True 1:1 Hit — Rescued (when n_app ≥ 1.35 &amp; [P]_t/K_d ≥ 1) or Clean 1:1 Binding; ≤ 1.30 mild; ≤ 1.50 caution; &gt; 1.50 Likely False Positive / Aggregator.</p>
         </div>
       </div>
     </section>
@@ -88,6 +88,18 @@
             </label>
           </div>
           <div class="card-body">
+            <div class="field signal-readout-field">
+              <label for="signal-readout-select">Signal / Assay Readout</label>
+              <select id="signal-readout-select">
+                <option value="au" selected>Response (a.u.)</option>
+                <option value="nmr">Δδ (ppm) — NMR CSP</option>
+                <option value="fp">ΔmP — FP / Anisotropy</option>
+                <option value="mst">ΔFnorm (‰) — MST</option>
+                <option value="spr">RU — SPR / BLI</option>
+                <option value="rfu">RFU — Fluorescence</option>
+              </select>
+            </div>
+
             <div class="curve-selector-row">
               <div class="btn-segmented curve-segmented" role="tablist" aria-label="Active curve editor">
                 <button id="curve-tab-1" class="active" type="button" role="tab" aria-selected="true" data-curve-tab="1">
@@ -104,16 +116,16 @@
 
             <div class="field" style="margin-bottom: 10px;">
               <label for="curve-label-input">Curve Label</label>
-              <input id="curve-label-input" type="text" placeholder="e.g. Mock 1:1 Depleted" />
+              <input id="curve-label-input" type="text" placeholder="e.g. True Potent 1:1 Hit" />
             </div>
 
             <div class="field-row">
               <div class="field">
-                <label for="pt-input">[P]_t (Macromolecule Conc.)</label>
+                <label for="pt-input">[P]_t (Target Conc.)</label>
                 <input id="pt-input" type="number" step="any" min="0" value="50" />
               </div>
               <div class="field">
-                <label for="unit-select">Unit</label>
+                <label for="unit-select">Conc. Unit</label>
                 <select id="unit-select">
                   <option value="µM" selected>µM</option>
                   <option value="nM">nM</option>
@@ -136,21 +148,21 @@
             <div id="panel-separate" class="dual-inputs">
               <div class="field">
                 <label for="concs-input">[L]_t values</label>
-                <textarea id="concs-input" spellcheck="false" placeholder="0, 25, 50, 100, ..."></textarea>
+                <textarea id="concs-input" spellcheck="false" placeholder="0, 12.5, 25, 40, ..."></textarea>
               </div>
               <div class="field">
-                <label for="shifts-input">Δδ (ppm)</label>
-                <textarea id="shifts-input" spellcheck="false" placeholder="0.00, 0.25, ..."></textarea>
+                <label id="shifts-input-label" for="shifts-input">Response R (a.u.)</label>
+                <textarea id="shifts-input" spellcheck="false" placeholder="0.00, 0.21, ..."></textarea>
               </div>
             </div>
 
             <div id="panel-paste" class="hidden">
               <div class="field">
-                <label for="paste-input">Paste 2 columns ([L]_t &amp; Δδ from Excel / TopSpin / Mnova)</label>
+                <label id="paste-input-label" for="paste-input">Paste 2 columns ([L]_t &amp; Response R from Excel / CSV / TSV)</label>
                 <textarea
                   id="paste-input"
                   spellcheck="false"
-                  placeholder="0&#9;0.00&#10;25&#9;0.25&#10;50&#9;0.45"
+                  placeholder="0&#9;0.00&#10;12.5&#9;0.21&#10;25&#9;0.41"
                 ></textarea>
               </div>
             </div>
@@ -193,8 +205,8 @@
                 <button id="scale-log-btn" type="button">Log₁₀ X</button>
               </div>
               <div class="btn-segmented" role="group" aria-label="Response Y-axis normalization">
-                <button id="y-raw-btn" class="active" type="button">Raw Δδ (ppm)</button>
-                <button id="y-norm-btn" type="button">Normalized Δδ / Δδ_max</button>
+                <button id="y-raw-btn" class="active" type="button">Raw Signal</button>
+                <button id="y-norm-btn" type="button">Normalized R / R_max</button>
               </div>
               <div class="curve-toggles">
                 <label class="curve-check">
@@ -237,7 +249,7 @@
                 <tr>
                   <th>Curve</th>
                   <th>Model</th>
-                  <th>Δδ_max ± SE</th>
+                  <th id="th-model-dmax">R_max ± SE</th>
                   <th>K_d ± SE</th>
                   <th>Hill n ± SE</th>
                   <th>RMSE</th>
@@ -274,11 +286,11 @@
                   <th>Idx</th>
                   <th>Curve</th>
                   <th>[L]_t</th>
-                  <th>Δδ_obs</th>
+                  <th id="th-points-obs">R_obs</th>
                   <th>[L]_free (Q+H)</th>
                   <th>% Depletion</th>
                   <th>Occupancy θ</th>
-                  <th>Δδ_pred (Q+H)</th>
+                  <th id="th-points-pred">R_pred (Q+H)</th>
                   <th>Res (Q+H)</th>
                   <th>Res (Quad)</th>
                   <th>Res (Hill)</th>

@@ -93,7 +93,7 @@ const outHtml = html
 // Allow XML SVG namespace and the static GitHub repo link in the top bar, while forbidding any external assets/CDNs.
 const externalCheck = outHtml
   .replaceAll('http://www.w3.org/2000/svg', '')
-  .replaceAll('https://github.com/zogentry/nmr-csp-fitter', '');
+  .replaceAll('https://github.com/zogentry/saturation-binding-depletion-calculator', '');
 if (/https?:\/\/|cdn\.|unpkg\.|jsdelivr|fonts\.googleapis/i.test(externalCheck)) {
   throw new Error('Offline bundle must not contain external HTTP/CDN URLs.');
 }

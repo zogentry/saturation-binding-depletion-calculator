@@ -76,6 +76,103 @@ function parseNumberList(text) {
   });
 }
 
+const SIGNAL_READOUTS = {
+  au: {
+    id: 'au',
+    label: 'Response (a.u.)',
+    symbol: 'R',
+    maxSymbol: 'R_max',
+    deltaMaxLabel: 'ΔR_max',
+    unit: 'a.u.',
+    inputLabel: 'Response R (a.u.)',
+    rawBtnLabel: 'Raw Signal',
+    normBtnLabel: 'Normalized R / R_max',
+    obsLabel: 'R_obs',
+    predLabel: 'R_pred (Q+H)',
+    yAxisRaw: 'Binding Response R (a.u.)',
+    yAxisNorm: 'Normalized R / R_max',
+  },
+  nmr: {
+    id: 'nmr',
+    label: 'Δδ (ppm) — NMR CSP',
+    symbol: 'Δδ',
+    maxSymbol: 'Δδ_max',
+    deltaMaxLabel: 'Δ(Δδ_max)',
+    unit: 'ppm',
+    inputLabel: 'Δδ (ppm)',
+    rawBtnLabel: 'Raw Δδ (ppm)',
+    normBtnLabel: 'Normalized Δδ / Δδ_max',
+    obsLabel: 'Δδ_obs',
+    predLabel: 'Δδ_pred (Q+H)',
+    yAxisRaw: 'CSP Response Δδ (ppm)',
+    yAxisNorm: 'Normalized Δδ / Δδ_max',
+  },
+  fp: {
+    id: 'fp',
+    label: 'ΔmP — FP / Anisotropy',
+    symbol: 'ΔmP',
+    maxSymbol: 'ΔmP_max',
+    deltaMaxLabel: 'Δ(ΔmP_max)',
+    unit: 'mP',
+    inputLabel: 'ΔmP (mP)',
+    rawBtnLabel: 'Raw ΔmP',
+    normBtnLabel: 'Normalized ΔmP / ΔmP_max',
+    obsLabel: 'ΔmP_obs',
+    predLabel: 'ΔmP_pred (Q+H)',
+    yAxisRaw: 'Polarization ΔmP (mP)',
+    yAxisNorm: 'Normalized ΔmP / ΔmP_max',
+  },
+  mst: {
+    id: 'mst',
+    label: 'ΔFnorm (‰) — MST',
+    symbol: 'ΔFnorm',
+    maxSymbol: 'ΔFnorm_max',
+    deltaMaxLabel: 'Δ(ΔFnorm_max)',
+    unit: '‰',
+    inputLabel: 'ΔFnorm (‰)',
+    rawBtnLabel: 'Raw ΔFnorm',
+    normBtnLabel: 'Normalized ΔFnorm / ΔFnorm_max',
+    obsLabel: 'ΔFnorm_obs',
+    predLabel: 'ΔFnorm_pred (Q+H)',
+    yAxisRaw: 'MST ΔFnorm (‰)',
+    yAxisNorm: 'Normalized ΔFnorm / ΔFnorm_max',
+  },
+  spr: {
+    id: 'spr',
+    label: 'RU — SPR / BLI',
+    symbol: 'RU',
+    maxSymbol: 'R_max',
+    deltaMaxLabel: 'ΔR_max',
+    unit: 'RU',
+    inputLabel: 'Response (RU)',
+    rawBtnLabel: 'Raw RU',
+    normBtnLabel: 'Normalized R / R_max',
+    obsLabel: 'RU_obs',
+    predLabel: 'RU_pred (Q+H)',
+    yAxisRaw: 'SPR / BLI Response (RU)',
+    yAxisNorm: 'Normalized R / R_max',
+  },
+  rfu: {
+    id: 'rfu',
+    label: 'RFU — Fluorescence',
+    symbol: 'RFU',
+    maxSymbol: 'F_max',
+    deltaMaxLabel: 'ΔF_max',
+    unit: 'RFU',
+    inputLabel: 'Fluorescence (RFU)',
+    rawBtnLabel: 'Raw RFU',
+    normBtnLabel: 'Normalized F / F_max',
+    obsLabel: 'RFU_obs',
+    predLabel: 'RFU_pred (Q+H)',
+    yAxisRaw: 'Fluorescence (RFU)',
+    yAxisNorm: 'Normalized F / F_max',
+  },
+};
+
+function getSignalReadout(id) {
+  return SIGNAL_READOUTS[id] || SIGNAL_READOUTS.au;
+}
+
 function parseTwoColumnText(text) {
   const lines = text.split(/\r?\n/);
   const concs = [];
@@ -97,7 +194,7 @@ function parseTwoColumnText(text) {
     }
 
     if (parts.length < 2) {
-      throw new Error(`Line ${i + 1}: expected 2 columns ([L]_t and Δδ), found ${parts.length}.`);
+      throw new Error(`Line ${i + 1}: expected 2 columns ([L]_t and signal), found ${parts.length}.`);
     }
 
     const c = Number(parts[0]);
@@ -136,24 +233,26 @@ function escapeHtml(str) {
     .replaceAll('"', '&quot;');
 }
 
-function buildCsvExport(comparisonReport) {
+function buildCsvExport(comparisonReport, readout) {
+  const sig = readout || SIGNAL_READOUTS.au;
   const header = [
-    `# NMR CSP Ligand-Depletion Comparison Report (schema v${comparisonReport.schema_version})`,
+    `# Saturation-Binding Assay Ligand-Depletion Comparison Report (schema v${comparisonReport.schema_version})`,
+    `# Signal Readout: ${sig.label}`,
   ];
   for (const c of comparisonReport.curves) {
     const r = c.report;
     header.push(
-      `# Curve #${c.index} (${c.label}): [P]_t=${r.protein_conc} ${r.unit}, Quad+Hill Kd=${r.quad_hill.kd.value} ${r.unit}, n=${r.quad_hill.hill_n.value}, dmax=${r.quad_hill.dmax.value}, R2=${r.quad_hill.r_squared}, Diagnostic=${r.diagnostic.badge}`,
+      `# Curve #${c.index} (${c.label}): [P]_t=${r.protein_conc} ${r.unit}, Quad+Hill Kd=${r.quad_hill.kd.value} ${r.unit}, n=${r.quad_hill.hill_n.value}, ${sig.maxSymbol}=${r.quad_hill.dmax.value} ${sig.unit}, R2=${r.quad_hill.r_squared}, Diagnostic=${r.diagnostic.badge}`,
     );
   }
   if (comparisonReport.comparison) {
     const m = comparisonReport.comparison;
     header.push(
-      `# Comparison (#2 vs #1): kd_ratio=${m.kd_ratio_2_over_1}, delta_kd=${m.delta_kd}, delta_hill_n=${m.delta_hill_n}, delta_dmax=${m.delta_dmax}, same_unit=${m.same_unit}`,
+      `# Comparison (#2 vs #1): kd_ratio=${m.kd_ratio_2_over_1}, delta_kd=${m.delta_kd}, delta_hill_n=${m.delta_hill_n}, delta_rmax=${m.delta_dmax} ${sig.unit}, same_unit=${m.same_unit}`,
     );
   }
   header.push(
-    'point_index,curve_index,curve_label,unit,Lt,delta_obs,Lfree_quad_hill,depletion_pct,occupancy_theta,delta_pred_quad_hill,residual_quad_hill,residual_quad_n1,residual_simple_hill',
+    'point_index,curve_index,curve_label,conc_unit,signal_unit,Lt,signal_obs,Lfree_quad_hill,depletion_pct,occupancy_theta,signal_pred_quad_hill,residual_quad_hill,residual_quad_n1,residual_simple_hill',
   );
 
   const rows = [];
@@ -170,6 +269,7 @@ function buildCsvExport(comparisonReport) {
           c.index,
           safeLabel,
           r.unit,
+          sig.unit,
           qh.ligand_total,
           qh.delta_obs,
           qh.ligand_free.toFixed(6),
@@ -186,8 +286,13 @@ function buildCsvExport(comparisonReport) {
   return `${header.join('\n')}\n${rows.join('\n')}\n`;
 }
 
-function buildMarkdownSummary(comparisonReport) {
-  const lines = ['## NMR CSP Ligand-Depletion Fit Summary', ''];
+function buildMarkdownSummary(comparisonReport, readout) {
+  const sig = readout || SIGNAL_READOUTS.au;
+  const lines = [
+    '## Saturation-Binding Assay Ligand-Depletion Fit Summary',
+    '',
+    `- **Signal / Assay Readout:** ${sig.label}`,
+  ];
   for (const c of comparisonReport.curves) {
     const r = c.report;
     lines.push(
@@ -200,12 +305,12 @@ function buildMarkdownSummary(comparisonReport) {
       ? `K_d(#2/#1) = ${m.kd_ratio_2_over_1.toFixed(2)}×, ΔK_d = ${m.delta_kd >= 0 ? '+' : ''}${fmtSig(m.delta_kd, 3)} ${m.unit_1}`
       : `units differ (${m.unit_1} vs ${m.unit_2})`;
     lines.push(
-      `- **Comparison (#2 vs #1):** ${kdPart}, Δn = ${m.delta_hill_n >= 0 ? '+' : ''}${m.delta_hill_n.toFixed(2)}, Δ(Δδ_max) = ${m.delta_dmax >= 0 ? '+' : ''}${m.delta_dmax.toFixed(4)} ppm`,
+      `- **Comparison (#2 vs #1):** ${kdPart}, Δn = ${m.delta_hill_n >= 0 ? '+' : ''}${m.delta_hill_n.toFixed(2)}, ${sig.deltaMaxLabel} = ${m.delta_dmax >= 0 ? '+' : ''}${m.delta_dmax.toFixed(4)} ${sig.unit}`,
     );
   }
   lines.push(
     '',
-    '| Curve | Model | Δδ_max | K_d | Hill n | RMSE | R² | AICc | ΔAICc |',
+    `| Curve | Model | ${sig.maxSymbol} (${sig.unit}) | K_d | Hill n | RMSE | R² | AICc | ΔAICc |`,
     '| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
   );
   for (const c of comparisonReport.curves) {
@@ -239,6 +344,7 @@ async function boot() {
     presets: [],
     comparisonPresets: [],
     activePairId: 'depletion-vs-aggregation',
+    signalReadoutId: 'au',
     compareEnabled: true,
     activeCurveTab: 1, // 1 | 2
     drafts: {
@@ -265,6 +371,7 @@ async function boot() {
     presetList: document.getElementById('preset-list'),
     mockTargetHint: document.getElementById('mock-target-hint'),
     compareModeToggle: document.getElementById('compare-mode-toggle'),
+    signalReadoutSelect: document.getElementById('signal-readout-select'),
     curveTab1: document.getElementById('curve-tab-1'),
     curveTab2: document.getElementById('curve-tab-2'),
     pointCountBadge: document.getElementById('point-count-badge'),
@@ -277,7 +384,9 @@ async function boot() {
     panelPaste: document.getElementById('panel-paste'),
     concsInput: document.getElementById('concs-input'),
     shiftsInput: document.getElementById('shifts-input'),
+    shiftsInputLabel: document.getElementById('shifts-input-label'),
     pasteInput: document.getElementById('paste-input'),
+    pasteInputLabel: document.getElementById('paste-input-label'),
     dropzone: document.getElementById('file-dropzone'),
     fileInput: document.getElementById('file-input'),
     validationError: document.getElementById('validation-error'),
@@ -295,6 +404,9 @@ async function boot() {
     exportPngBtn: document.getElementById('export-png-btn'),
     plotStage: document.getElementById('plot-stage'),
     plotTooltip: document.getElementById('plot-tooltip'),
+    thModelDmax: document.getElementById('th-model-dmax'),
+    thPointsObs: document.getElementById('th-points-obs'),
+    thPointsPred: document.getElementById('th-points-pred'),
     modelTableBody: document.querySelector('#model-table tbody'),
     pointsTableBody: document.querySelector('#points-table tbody'),
     filterAllBtn: document.getElementById('filter-all-btn'),
@@ -308,11 +420,28 @@ async function boot() {
     copyStatus: document.getElementById('copy-status'),
   };
 
+  function currentReadout() {
+    return getSignalReadout(state.signalReadoutId);
+  }
+
+  function applySignalReadoutUI(readout) {
+    const sig = readout || currentReadout();
+    if (els.shiftsInputLabel) els.shiftsInputLabel.textContent = sig.inputLabel;
+    if (els.pasteInputLabel) {
+      els.pasteInputLabel.textContent = `Paste 2 columns ([L]_t & ${sig.inputLabel} from Excel / CSV / TSV)`;
+    }
+    if (els.yRawBtn) els.yRawBtn.textContent = sig.rawBtnLabel;
+    if (els.yNormBtn) els.yNormBtn.textContent = sig.normBtnLabel;
+    if (els.thModelDmax) els.thModelDmax.textContent = `${sig.maxSymbol} ± SE`;
+    if (els.thPointsObs) els.thPointsObs.textContent = sig.obsLabel;
+    if (els.thPointsPred) els.thPointsPred.textContent = sig.predLabel;
+  }
+
   function applyTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme);
     els.themeToggle.textContent = theme === 'dark' ? 'Light Theme' : 'Dark Theme';
     try {
-      localStorage.setItem('nmr-csp-fitter-theme', theme);
+      localStorage.setItem('satbind-calculator-theme', theme);
     } catch {
       // ignore storage errors
     }
@@ -322,7 +451,9 @@ async function boot() {
   }
 
   try {
-    const savedTheme = localStorage.getItem('nmr-csp-fitter-theme');
+    const savedTheme =
+      localStorage.getItem('satbind-calculator-theme') ||
+      localStorage.getItem('nmr-csp-fitter-theme');
     if (savedTheme === 'dark' || savedTheme === 'light') {
       applyTheme(savedTheme);
     }
@@ -477,6 +608,7 @@ async function boot() {
       tooltipEl: els.plotTooltip,
       comparisonReport: state.comparisonReport,
       comparisonCurves: state.comparisonCurves,
+      signalReadout: currentReadout(),
       logX: state.logX,
       normalized: state.normalized,
       showHill: state.showHill,
@@ -487,6 +619,7 @@ async function boot() {
 
   function renderSummaryCards(cmpReport) {
     const curves = cmpReport.curves;
+    const sig = currentReadout();
     els.curveCardsGrid.classList.toggle('single-mode', curves.length === 1);
     els.curveCardsGrid.innerHTML = '';
 
@@ -497,7 +630,7 @@ async function boot() {
       const diag = r.diagnostic;
       const bestLabel =
         r.best_model === 'williamson_quad'
-          ? 'Best: Quad (n=1)'
+          ? 'Best: 1:1 Quad (n=1)'
           : r.best_model === 'quad_hill'
             ? 'Best: Quad+Hill'
             : 'Best: Simple Hill';
@@ -526,9 +659,9 @@ async function boot() {
             <div class="mini-kpi-sub">Simple Hill n: ${h.hill_n.value.toFixed(2)}</div>
           </div>
           <div class="mini-kpi">
-            <div class="mini-kpi-label">Δδ_max ± SE</div>
-            <div class="mini-kpi-val" data-kpi="dmax">${fmtEstimate(qh.dmax, 4, 2)} ppm</div>
-            <div class="mini-kpi-sub">${fmtCI(qh.dmax, 'ppm', 3)}</div>
+            <div class="mini-kpi-label">${escapeHtml(sig.maxSymbol)} ± SE</div>
+            <div class="mini-kpi-val" data-kpi="dmax">${fmtEstimate(qh.dmax, 4, 2)} ${escapeHtml(sig.unit)}</div>
+            <div class="mini-kpi-sub">${fmtCI(qh.dmax, sig.unit, 3)}</div>
           </div>
           <div class="mini-kpi">
             <div class="mini-kpi-label">[P]_t / K_d</div>
@@ -560,7 +693,7 @@ async function boot() {
         ? `${m.delta_kd >= 0 ? '+' : ''}${fmtSig(m.delta_kd, 3)} ${m.unit_1}`
         : '—';
       const deltaNStr = `${m.delta_hill_n >= 0 ? '+' : ''}${m.delta_hill_n.toFixed(2)}`;
-      const deltaDmaxStr = `${m.delta_dmax >= 0 ? '+' : ''}${m.delta_dmax.toFixed(4)} ppm`;
+      const deltaDmaxStr = `${m.delta_dmax >= 0 ? '+' : ''}${m.delta_dmax.toFixed(4)} ${sig.unit}`;
 
       els.comparisonDeltaBar.innerHTML = `
         <span class="delta-bar-title">Comparison Delta (#2 vs #1 · Quad + Hill)</span>
@@ -568,7 +701,7 @@ async function boot() {
           <div class="delta-chip"><span class="delta-chip-label">K_d (#2 / #1):</span><span class="delta-chip-val">${escapeHtml(ratioStr)}</span></div>
           <div class="delta-chip"><span class="delta-chip-label">ΔK_d:</span><span class="delta-chip-val">${escapeHtml(deltaKdStr)}</span></div>
           <div class="delta-chip"><span class="delta-chip-label">Δn:</span><span class="delta-chip-val">${escapeHtml(deltaNStr)}</span></div>
-          <div class="delta-chip"><span class="delta-chip-label">Δ(Δδ_max):</span><span class="delta-chip-val">${escapeHtml(deltaDmaxStr)}</span></div>
+          <div class="delta-chip"><span class="delta-chip-label">${escapeHtml(sig.deltaMaxLabel)}:</span><span class="delta-chip-val">${escapeHtml(deltaDmaxStr)}</span></div>
         </div>
       `;
       els.comparisonDeltaBar.classList.remove('hidden');
@@ -797,6 +930,15 @@ async function boot() {
     runFitFromUI();
   });
 
+  els.signalReadoutSelect?.addEventListener('change', () => {
+    state.signalReadoutId = els.signalReadoutSelect.value || 'au';
+    applySignalReadoutUI();
+    if (state.comparisonReport) {
+      renderSummaryCards(state.comparisonReport);
+      redrawPlot();
+    }
+  });
+
   els.tabSeparate.addEventListener('click', () => setInputMode('separate'));
   els.tabPaste.addEventListener('click', () => setInputMode('paste'));
   els.curveLabelInput.addEventListener('input', scheduleFit);
@@ -907,31 +1049,35 @@ async function boot() {
     if (!state.svgEl) return;
     const svgText = serializeStandaloneSvg(state.svgEl);
     globalThis.__nmrLastExportedSvg = svgText;
-    triggerDownload(svgText, 'nmr-csp-comparison.svg', 'image/svg+xml;charset=utf-8');
+    triggerDownload(svgText, 'saturation-binding-comparison.svg', 'image/svg+xml;charset=utf-8');
   });
 
   els.exportPngBtn.addEventListener('click', async () => {
     if (!state.svgEl) return;
-    await exportPng300Dpi(state.svgEl, 'nmr-csp-comparison-300dpi.png');
+    await exportPng300Dpi(state.svgEl, 'saturation-binding-comparison-300dpi.png');
   });
 
   els.exportCsvBtn.addEventListener('click', () => {
     if (!state.comparisonReport) return;
-    const csv = buildCsvExport(state.comparisonReport);
+    const csv = buildCsvExport(state.comparisonReport, currentReadout());
     globalThis.__nmrLastExportedCsv = csv;
-    triggerDownload(csv, 'nmr-csp-comparison-report.csv', 'text/csv;charset=utf-8');
+    triggerDownload(csv, 'saturation-binding-comparison-report.csv', 'text/csv;charset=utf-8');
   });
 
   els.exportJsonBtn.addEventListener('click', () => {
     if (!state.comparisonReport) return;
     const json = JSON.stringify(state.comparisonReport, null, 2);
     globalThis.__nmrLastExportedJson = json;
-    triggerDownload(json, 'nmr-csp-comparison-report.json', 'application/json;charset=utf-8');
+    triggerDownload(
+      json,
+      'saturation-binding-comparison-report.json',
+      'application/json;charset=utf-8',
+    );
   });
 
   els.copyMdBtn.addEventListener('click', async () => {
     if (!state.comparisonReport) return;
-    const md = buildMarkdownSummary(state.comparisonReport);
+    const md = buildMarkdownSummary(state.comparisonReport, currentReadout());
     globalThis.__nmrLastMarkdownSummary = md;
     try {
       if (navigator.clipboard?.writeText) {
@@ -946,6 +1092,7 @@ async function boot() {
 
   // Boot WASM & preload default comparison pair
   try {
+    applySignalReadoutUI();
     const api = await initWasmEngine();
     state.comparisonPresets = JSON.parse(api.list_comparison_presets_json());
     state.presets = JSON.parse(api.list_presets_json());

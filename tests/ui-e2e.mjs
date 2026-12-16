@@ -7,8 +7,8 @@ const rootDir = fileURLToPath(new URL('../', import.meta.url));
 const distHtmlPath = path.join(rootDir, 'dist', 'index.html');
 const distFileUrl = pathToFileURL(distHtmlPath).href;
 
-const LIGHT_SCREENSHOT = '/tmp/nmr-csp-light-compare.png';
-const DARK_SCREENSHOT = '/tmp/nmr-csp-dark-norm-logx.png';
+const LIGHT_SCREENSHOT = '/tmp/satbind-light-compare.png';
+const DARK_SCREENSHOT = '/tmp/satbind-dark-norm-logx.png';
 
 async function loadPlaywright() {
   const customPath = process.env.PLAYWRIGHT_PATH;
@@ -98,8 +98,16 @@ async function main() {
       const curvePaths = document.querySelectorAll('#plot-stage svg path[data-curve]').length;
       const deltaVisible = !document.getElementById('comparison-delta-bar').classList.contains('hidden');
       const deltaText = document.getElementById('comparison-delta-bar').textContent.trim();
+      const h1Text = document.querySelector('h1')?.textContent?.trim() || '';
+      const ghHref = document.getElementById('github-link')?.getAttribute('href') || '';
+      const yAxisLabels = [...document.querySelectorAll('#plot-stage svg text.nmr-label')].map((n) =>
+        n.textContent.trim(),
+      );
       const report = globalThis.__nmrLastReport;
       return {
+        h1Text,
+        ghHref,
+        yAxisLabels,
         cardCount: cards.length,
         diagPills,
         modelRows,
@@ -112,14 +120,29 @@ async function main() {
         c1HillN: report?.curves?.[0]?.report?.quad_hill?.hill_n?.value,
         c1SimpleN: report?.curves?.[0]?.report?.simple_hill?.hill_n?.value,
         c2HillN: report?.curves?.[1]?.report?.quad_hill?.hill_n?.value,
+        c2SimpleN: report?.curves?.[1]?.report?.simple_hill?.hill_n?.value,
         c1Kd: report?.curves?.[0]?.report?.quad_hill?.kd?.value,
         c2Kd: report?.curves?.[1]?.report?.quad_hill?.kd?.value,
       };
     });
 
+    assert.equal(initialState.h1Text, 'Saturation-Binding Assay Ligand-Depletion Calculator');
+    assert.equal(initialState.ghHref, 'https://github.com/zogentry/saturation-binding-depletion-calculator');
+    assert.ok(
+      initialState.yAxisLabels.some((t) => t.includes('Binding Response R (a.u.)')),
+      `Expected universal default Y-axis label, got ${JSON.stringify(initialState.yAxisLabels)}`,
+    );
     assert.equal(initialState.cardCount, 2, 'Expected 2 side-by-side summary cards on initial load');
-    assert.equal(initialState.diagPills[0].severity, 'clean', 'Curve #1 should be Clean 1:1');
-    assert.equal(initialState.diagPills[1].severity, 'risk', 'Curve #2 should be Aggregation Risk');
+    assert.equal(initialState.diagPills[0].severity, 'clean', 'Curve #1 should be Clean / Rescued');
+    assert.ok(
+      initialState.diagPills[0].text.includes('True 1:1 Hit — Rescued'),
+      `Expected Curve #1 rescued badge, got "${initialState.diagPills[0].text}"`,
+    );
+    assert.equal(initialState.diagPills[1].severity, 'risk', 'Curve #2 should be Likely False Positive / Aggregator');
+    assert.ok(
+      initialState.diagPills[1].text.includes('Likely False Positive / Aggregator'),
+      `Expected Curve #2 aggregator badge, got "${initialState.diagPills[1].text}"`,
+    );
     assert.notEqual(
       initialState.diagPills[0].textTransform,
       'uppercase',
@@ -140,12 +163,40 @@ async function main() {
     assert.equal(initialState.curvePaths, 6, 'Expected 6 fitted model paths (3 models x 2 curves)');
     assert.equal(initialState.deltaVisible, true, 'Expected Comparison Delta bar visible');
     assert.ok(initialState.deltaText.includes('K_d (#2 / #1)'), 'Delta bar should show Kd ratio');
-    assert.ok(initialState.c1HillN > 0.9 && initialState.c1HillN < 1.12, `Curve #1 n_corr=${initialState.c1HillN}`);
-    assert.ok(initialState.c1SimpleN > 1.30, `Curve #1 Simple Hill n=${initialState.c1SimpleN}`);
-    assert.ok(initialState.c2HillN > 1.75 && initialState.c2HillN < 2.15, `Curve #2 n_corr=${initialState.c2HillN}`);
+    assert.ok(initialState.deltaText.includes('ΔR_max:'), 'Delta bar should show ΔR_max by default');
+    assert.ok(initialState.c1SimpleN >= 1.75, `Curve #1 Simple Hill n=${initialState.c1SimpleN}`);
+    assert.ok(initialState.c1HillN >= 0.95 && initialState.c1HillN <= 1.08, `Curve #1 n_corr=${initialState.c1HillN}`);
+    assert.ok(initialState.c2SimpleN >= 1.9, `Curve #2 Simple Hill n=${initialState.c2SimpleN}`);
+    assert.ok(initialState.c2HillN >= 1.85, `Curve #2 n_corr=${initialState.c2HillN}`);
 
     // Capture Light Theme comparison screenshot before interactive mutations
     await page.screenshot({ path: LIGHT_SCREENSHOT, fullPage: true });
+
+    // 1b. Test Signal / Assay Readout selector switching (FP / Anisotropy -> NMR CSP -> back to Response a.u.)
+    await page.selectOption('#signal-readout-select', 'fp');
+    const fpReadoutState = await page.evaluate(() => ({
+      inputLabel: document.getElementById('shifts-input-label')?.textContent?.trim(),
+      rawBtn: document.getElementById('y-raw-btn')?.textContent?.trim(),
+      normBtn: document.getElementById('y-norm-btn')?.textContent?.trim(),
+      thDmax: document.getElementById('th-model-dmax')?.textContent?.trim(),
+      thObs: document.getElementById('th-points-obs')?.textContent?.trim(),
+      thPred: document.getElementById('th-points-pred')?.textContent?.trim(),
+      kpiDmax: document.querySelector('[data-kpi="dmax"]')?.textContent?.trim(),
+      svgLabels: [...document.querySelectorAll('#plot-stage svg text.nmr-label')].map((n) => n.textContent.trim()),
+    }));
+    assert.equal(fpReadoutState.inputLabel, 'ΔmP (mP)');
+    assert.equal(fpReadoutState.rawBtn, 'Raw ΔmP');
+    assert.equal(fpReadoutState.normBtn, 'Normalized ΔmP / ΔmP_max');
+    assert.equal(fpReadoutState.thDmax, 'ΔmP_max ± SE');
+    assert.equal(fpReadoutState.thObs, 'ΔmP_obs');
+    assert.equal(fpReadoutState.thPred, 'ΔmP_pred (Q+H)');
+    assert.ok(fpReadoutState.kpiDmax.endsWith(' mP'), `Expected FP unit in KPI, got ${fpReadoutState.kpiDmax}`);
+    assert.ok(fpReadoutState.svgLabels.some((t) => t.includes('Polarization ΔmP (mP)')));
+
+    await page.selectOption('#signal-readout-select', 'nmr');
+    assert.equal(await page.textContent('#th-points-obs'), 'Δδ_obs');
+    await page.selectOption('#signal-readout-select', 'au');
+    assert.equal(await page.textContent('#th-points-obs'), 'R_obs');
 
     // 2. Interactive hover tooltip verification
     const svgBox = await page.locator('#plot-stage svg').boundingBox();
@@ -156,6 +207,7 @@ async function main() {
     assert.ok(tooltipText.includes('#1.') || tooltipText.includes('#2.'), 'Tooltip must display curve/point index');
     assert.ok(tooltipText.includes('[L]_free (Q+H):'), 'Tooltip must display [L]_free');
     assert.ok(tooltipText.includes('Depletion:'), 'Tooltip must display % Depletion');
+    assert.ok(tooltipText.includes('R_obs:'), 'Tooltip must display active signal readout label R_obs');
     await page.mouse.move(10, 10);
 
     // 3. Test Protein Conc. Control comparison preset (same Kd = 35 uM at [P]_t = 20 vs 100 uM)
@@ -186,7 +238,7 @@ async function main() {
     // 4. Test segmented #1 / #2 switching + independent editing + single mock curve loading
     await page.click('.preset-btn[data-pair-id="depletion-vs-aggregation"]');
     await page.click('#curve-tab-2');
-    assert.equal(await page.inputValue('#curve-label-input'), 'Mock Steep / Aggregator');
+    assert.equal(await page.inputValue('#curve-label-input'), 'True Aggregator / False Pos.');
     assert.equal(await page.textContent('#mock-target-hint'), '→ active #2');
 
     // Load mock-6 into Curve #2 only
@@ -195,10 +247,12 @@ async function main() {
       c1Label: globalThis.__nmrLastReport.curves[0].label,
       c2Label: globalThis.__nmrLastReport.curves[1].label,
       c2Kd: globalThis.__nmrLastReport.curves[1].report.quad_hill.kd.value,
+      c2Badge: globalThis.__nmrLastReport.curves[1].report.diagnostic.badge,
     }));
-    assert.equal(afterSingleLoad.c1Label, 'Mock 1:1 Depleted', 'Curve #1 should remain untouched');
+    assert.equal(afterSingleLoad.c1Label, 'True Potent 1:1 Hit', 'Curve #1 should remain untouched');
     assert.equal(afterSingleLoad.c2Label, 'Weak 1:1 Control', 'Curve #2 should update to mock-6');
     assert.ok(afterSingleLoad.c2Kd > 180 && afterSingleLoad.c2Kd < 300, `Expected mock-6 Kd ~ 240, got ${afterSingleLoad.c2Kd}`);
+    assert.equal(afterSingleLoad.c2Badge, 'Clean 1:1 Binding (n <= 1.15)');
 
     // Independent validation error handling on Curve #2
     await page.fill('#pt-input', '-10');
@@ -254,13 +308,16 @@ async function main() {
     assert.equal(sortedRows[1], '2.1');
     await page.click('#sort-input-btn');
 
-    // 7. Test Methods & Equations drawer
+    // 7. Test Methods & Equations drawer (check Morrison 1969 + Williamson 2013 citations)
     await page.click('#methods-toggle');
     assert.equal(await page.isVisible('#methods-drawer'), true);
+    const methodsText = await page.textContent('#methods-drawer');
+    assert.ok(methodsText.includes('Morrison (1969)'), 'Methods must cite Morrison (1969)');
+    assert.ok(methodsText.includes('Williamson (2013)'), 'Methods must cite Williamson (2013)');
     await page.click('#methods-toggle');
     assert.equal(await page.isHidden('#methods-drawer'), true);
 
-    // 8. Test Normalized Δδ / Δδ_max + Log10 X + Dark Theme and capture dark screenshot
+    // 8. Test Normalized R / R_max + Log10 X + Dark Theme and capture dark screenshot
     await page.click('#y-norm-btn');
     await page.click('#scale-log-btn');
     await page.click('#theme-toggle');
@@ -270,7 +327,7 @@ async function main() {
       const labels = [...document.querySelectorAll('#plot-stage svg text')].map((n) => n.textContent.trim());
       return {
         theme,
-        hasNormYAxis: labels.some((t) => t.includes('Normalized CSP')),
+        hasNormYAxis: labels.some((t) => t.includes('Normalized R / R_max')),
         hasBreakMark: labels.includes('//'),
       };
     });
@@ -305,8 +362,11 @@ async function main() {
     const parsedJson = JSON.parse(exportsCheck.json);
     assert.equal(parsedJson.curves.length, 2);
     assert.ok(parsedJson.comparison && Number.isFinite(parsedJson.comparison.kd_ratio_2_over_1));
-    assert.ok(exportsCheck.md.includes('## NMR CSP Ligand-Depletion Fit Summary'));
-    assert.ok(exportsCheck.md.includes('#1 Mock 1:1 Depleted') && exportsCheck.md.includes('#2 Mock Steep / Aggregator'));
+    assert.ok(exportsCheck.md.includes('## Saturation-Binding Assay Ligand-Depletion Fit Summary'));
+    assert.ok(
+      exportsCheck.md.includes('#1 True Potent 1:1 Hit') &&
+        exportsCheck.md.includes('#2 True Aggregator / False Pos.'),
+    );
 
     // 10. Verify zero runtime/console/network errors
     assert.deepEqual(consoleErrors, [], `Unexpected console errors: ${consoleErrors.join('; ')}`);
@@ -314,7 +374,7 @@ async function main() {
     assert.deepEqual(externalRequests, [], `Offline bundle made external requests: ${externalRequests.join(', ')}`);
 
     console.log(
-      `UI E2E PASSED (2-curve comparison, segmented #1/#2 editing, normalized+logX+dark, exports, 0 errors)\n` +
+      `UI E2E PASSED (2-curve hit-triage comparison, Signal/Assay Readout selector, segmented #1/#2 editing, normalized+logX+dark, exports, 0 errors)\n` +
         `Screenshots:\n  - ${LIGHT_SCREENSHOT}\n  - ${DARK_SCREENSHOT}`,
     );
   } finally {

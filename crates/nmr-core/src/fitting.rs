@@ -1598,25 +1598,40 @@ pub fn interpret_fit(
 
     let model_note = match delta_aicc_quad_vs_quad_hill {
         Some(diff) if diff < 0.0 => format!(
-            "AICc favors Williamson Quad (n = 1) over Quad + Hill by {:.2} units.",
+            "AICc favors 1:1 tight-binding quadratic (Morrison / Williamson, n = 1) over Quad + Hill by {:.2} units.",
             diff.abs()
         ),
-        Some(diff) => format!("Quad + Hill improves AICc over Quad (n = 1) by {diff:.2} units."),
+        Some(diff) => format!(
+            "Quad + Hill improves AICc over 1:1 tight-binding quadratic (n = 1) by {diff:.2} units."
+        ),
         None => String::new(),
     };
 
     let (severity, tier, badge, headline, summary) = if n_corr <= config.tier_clean_max {
-        (
-            DiagnosticSeverity::Clean,
-            "clean-1to1".to_owned(),
-            format!("Clean 1:1 (n <= {:.2})", config.tier_clean_max),
-            "Corrected Hill slope aligns with 1:1 binding after ligand depletion".to_owned(),
-            format!(
-                "Depletion-corrected Hill n = {n_corr:.2} (vs uncorrected Simple Hill n = {n_app:.2}). \
-                 Apparent steepness is explained by stoichiometric ligand depletion. \
-                 {depletion_note} {coverage_note} {model_note}"
-            ),
-        )
+        if n_app >= 1.35 && pt_over_kd >= 1.0 {
+            (
+                DiagnosticSeverity::Clean,
+                "rescued-1to1".to_owned(),
+                format!("True 1:1 Hit — Rescued (n <= {:.2})", config.tier_clean_max),
+                "Apparent steepness is ligand depletion — potent true 1:1 binder".to_owned(),
+                format!(
+                    "Simple Hill n_app = {n_app:.2} drops to depletion-corrected n_corr = {n_corr:.2} after exact 1:1 tight-binding correction ([P]_t / K_d = {pt_over_kd:.2}, {depletion_regime}). \
+                     Do not discard as a false-negative aggregator artifact — apparent steepness arises from stoichiometric ligand depletion on a genuinely potent 1:1 binder. \
+                     {coverage_note} {model_note}"
+                ),
+            )
+        } else {
+            (
+                DiagnosticSeverity::Clean,
+                "clean-1to1".to_owned(),
+                format!("Clean 1:1 Binding (n <= {:.2})", config.tier_clean_max),
+                "Consistent with 1:1 mass-action binding".to_owned(),
+                format!(
+                    "Depletion-corrected Hill n = {n_corr:.2} (vs uncorrected Simple Hill n = {n_app:.2}), consistent with 1:1 mass-action binding. \
+                     {depletion_note} {coverage_note} {model_note}"
+                ),
+            )
+        }
     } else if n_corr <= config.tier_mild_max {
         (
             DiagnosticSeverity::Mild,
@@ -1625,10 +1640,11 @@ pub fn interpret_fit(
                 "Mild Steepness ({:.2} < n <= {:.2})",
                 config.tier_clean_max, config.tier_mild_max
             ),
-            "Mild residual Hill steepness persists after depletion correction".to_owned(),
+            "Mild residual Hill steepness persists beyond 1:1 tight-binding quadratic (Morrison / Williamson)"
+                .to_owned(),
             format!(
                 "Depletion-corrected Hill n = {n_corr:.2} (uncorrected Simple Hill n = {n_app:.2}). \
-                 Slight positive deviation remains near and above [L]_min = {l_min_label}; monitor residuals and stock accuracy. \
+                 Slight positive deviation remains beyond the 1:1 tight-binding quadratic (Morrison / Williamson) near and above [L]_min = {l_min_label}; verify target [P]_t accuracy, serial dilution steps, and residuals. \
                  {depletion_note} {coverage_note} {model_note}"
             ),
         )
@@ -1640,11 +1656,12 @@ pub fn interpret_fit(
                 "Caution ({:.2} < n <= {:.2})",
                 config.tier_mild_max, config.tier_caution_max
             ),
-            "Moderate residual steepness beyond 1:1 ligand depletion — caution".to_owned(),
+            "Moderate residual steepness beyond 1:1 tight-binding quadratic (Morrison / Williamson) — caution"
+                .to_owned(),
             format!(
                 "Depletion-corrected Hill n = {n_corr:.2} (uncorrected Simple Hill n = {n_app:.2}). \
-                 Residual steepness persists above [L]_min = {l_min_label} after accounting for [P]_t = {pt_label}; \
-                 inspect intermediate exchange broadening, concentration accuracy, or secondary site effects. \
+                 Residual steepness persists above [L]_min = {l_min_label} even after fitting the 1:1 tight-binding quadratic (Morrison / Williamson) at [P]_t = {pt_label}; \
+                 check compound solubility, assay interference, stock concentration accuracy, or secondary binding sites. \
                  {depletion_note} {model_note}"
             ),
         )
@@ -1652,13 +1669,16 @@ pub fn interpret_fit(
         (
             DiagnosticSeverity::Risk,
             "aggregation-risk".to_owned(),
-            format!("Aggregation Risk (n > {:.2})", config.tier_caution_max),
-            "Persistent steep transition after depletion correction — aggregation or cooperative risk"
+            format!(
+                "Likely False Positive / Aggregator (n > {:.2})",
+                config.tier_caution_max
+            ),
+            "Steep Hill slope persists after depletion correction — aggregation or cooperative artifact"
                 .to_owned(),
             format!(
-                "Depletion-corrected Hill n = {n_corr:.2} exceeds {:.2} (uncorrected Simple Hill n = {n_app:.2}). \
-                 Stoichiometric depletion alone does not explain this steep transition above [L]_min = {l_min_label}; \
-                 evaluate ligand self-association, nonspecific binding, or positive cooperativity, and collect points below [L]_min = {l_min_label} or at lower [P]_t. \
+                "Depletion-corrected Hill n = {n_corr:.2} remains > {:.2} (uncorrected Simple Hill n = {n_app:.2}). \
+                 Unlike stoichiometric ligand depletion on a potent 1:1 binder, steepness persists after exact tight-binding correction — indicating likely colloidal aggregation, assay interference, nonspecific binding, or positive cooperativity. \
+                 Follow up with detergent sensitivity, orthogonal binding confirmation, or lower [P]_t and points below [L]_min = {l_min_label}. \
                  {depletion_note} {model_note}",
                 config.tier_caution_max
             ),

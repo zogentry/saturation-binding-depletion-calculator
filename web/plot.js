@@ -103,17 +103,30 @@ export function readThemePalette() {
   };
 }
 
+const DEFAULT_SIGNAL_READOUT = {
+  id: 'au',
+  symbol: 'R',
+  maxSymbol: 'R_max',
+  unit: 'a.u.',
+  obsLabel: 'R_obs',
+  predLabel: 'R_pred (Q+H)',
+  yAxisRaw: 'Binding Response R (a.u.)',
+  yAxisNorm: 'Normalized R / R_max',
+};
+
 export function renderInteractivePlot({
   container,
   tooltipEl,
   comparisonReport,
   comparisonCurves,
+  signalReadout = DEFAULT_SIGNAL_READOUT,
   logX = false,
   normalized = false,
   showHill = true,
   showQuad = true,
   showQuadHill = true,
 }) {
+  const signal = signalReadout || DEFAULT_SIGNAL_READOUT;
   const existingSvg = container.querySelector('svg');
   if (existingSvg) existingSvg.remove();
   if (tooltipEl) tooltipEl.classList.add('hidden');
@@ -195,7 +208,7 @@ export function renderInteractivePlot({
     width,
     height,
     role: 'img',
-    'aria-label': 'Interactive NMR CSP Binding Isotherm and Synchronized Residuals',
+    'aria-label': 'Interactive Saturation-Binding Isotherm and Synchronized Residuals',
   });
 
   const styleNode = el('style', {});
@@ -478,11 +491,11 @@ export function renderInteractivePlot({
 
   // Legend box (bottom right of top panel)
   if (isMulti) {
-    const legW = 316;
+    const legW = 342;
     const legH = 82;
     const legX = left + plotW - legW - 10;
     const legY = topY1 - legH - 10;
-    const shortLabel = (s) => (s.length > 26 ? `${s.slice(0, 25)}…` : s);
+    const shortLabel = (s) => (s.length > 30 ? `${s.slice(0, 29)}…` : s);
     svg.appendChild(
       el('rect', {
         x: legX,
@@ -537,11 +550,11 @@ export function renderInteractivePlot({
       }),
     );
     svg.appendChild(el('circle', { cx: legX + 18, cy: legY + 18, r: 4, fill: palette.obs }));
-    svg.appendChild(el('text', { class: 'nmr-legend', x: legX + 34, y: legY + 22 }, 'Observed Δδ'));
+    svg.appendChild(el('text', { class: 'nmr-legend', x: legX + 34, y: legY + 22 }, `Observed ${signal.symbol}`));
     svg.appendChild(el('line', { x1: legX + 10, y1: legY + 36, x2: legX + 26, y2: legY + 36, stroke: palette.quadHill, 'stroke-width': 2.6 }));
     svg.appendChild(el('text', { class: 'nmr-legend', x: legX + 34, y: legY + 40 }, `Quad + Hill (n = ${r.quad_hill.hill_n.value.toFixed(2)})`));
     svg.appendChild(el('line', { x1: legX + 10, y1: legY + 53, x2: legX + 26, y2: legY + 53, stroke: palette.quad, 'stroke-width': 2, 'stroke-dasharray': '3 3' }));
-    svg.appendChild(el('text', { class: 'nmr-legend', x: legX + 34, y: legY + 57 }, 'Williamson Quad (n = 1)'));
+    svg.appendChild(el('text', { class: 'nmr-legend', x: legX + 34, y: legY + 57 }, '1:1 Quad (n = 1)'));
     svg.appendChild(el('line', { x1: legX + 10, y1: legY + 70, x2: legX + 26, y2: legY + 70, stroke: palette.hill, 'stroke-width': 2, 'stroke-dasharray': '6 4' }));
     svg.appendChild(el('text', { class: 'nmr-legend', x: legX + 34, y: legY + 74 }, `Simple Hill (n = ${r.simple_hill.hill_n.value.toFixed(2)})`));
   }
@@ -564,7 +577,7 @@ export function renderInteractivePlot({
         transform: `translate(22 ${(topY0 + topH * 0.5).toFixed(2)}) rotate(-90)`,
         'text-anchor': 'middle',
       },
-      normalized ? 'Normalized CSP Δδ / Δδ_max' : 'CSP Response Δδ (ppm)',
+      normalized ? signal.yAxisNorm : signal.yAxisRaw,
     ),
   );
   svg.appendChild(
@@ -651,8 +664,9 @@ export function renderInteractivePlot({
 
     if (tooltipEl) {
       const { qhPt, qPt, hPt, curveIndex, curveLabel, pointNumber, unit, yScale } = nearest;
+      const unitSuffix = signal.unit ? ` ${escapeHtml(signal.unit)}` : '';
       const normRow = normalized
-        ? `<div class="plot-tooltip-row"><span>Norm. Δδ / Δδ_max:</span><span>${(qhPt.delta_obs / yScale).toFixed(4)}</span></div>`
+        ? `<div class="plot-tooltip-row"><span>Norm. ${escapeHtml(signal.symbol)} / ${escapeHtml(signal.maxSymbol)}:</span><span>${(qhPt.delta_obs / yScale).toFixed(4)}</span></div>`
         : '';
       tooltipEl.innerHTML = `
         <div class="plot-tooltip-title">
@@ -662,9 +676,9 @@ export function renderInteractivePlot({
         <div class="plot-tooltip-row"><span>[L]_t:</span><span>${formatSig(qhPt.ligand_total, 4)} ${escapeHtml(unit)}</span></div>
         <div class="plot-tooltip-row"><span>[L]_free (Q+H):</span><span>${formatSig(qhPt.ligand_free, 4)} ${escapeHtml(unit)}</span></div>
         <div class="plot-tooltip-row"><span>Depletion:</span><span>${qhPt.depletion_pct.toFixed(1)}%</span></div>
-        <div class="plot-tooltip-row"><span>Δδ_obs:</span><span>${qhPt.delta_obs.toFixed(4)} ppm</span></div>
+        <div class="plot-tooltip-row"><span>${escapeHtml(signal.obsLabel)}:</span><span>${qhPt.delta_obs.toFixed(4)}${unitSuffix}</span></div>
         ${normRow}
-        <div class="plot-tooltip-row"><span>Δδ_pred (Q+H):</span><span>${qhPt.delta_pred.toFixed(4)} ppm</span></div>
+        <div class="plot-tooltip-row"><span>${escapeHtml(signal.predLabel)}:</span><span>${qhPt.delta_pred.toFixed(4)}${unitSuffix}</span></div>
         <div class="plot-tooltip-row"><span>Res (Q+H):</span><span>${qhPt.residual >= 0 ? '+' : ''}${qhPt.residual.toFixed(4)}</span></div>
         <div class="plot-tooltip-row"><span>Res (Quad / Hill):</span><span>${qPt.residual >= 0 ? '+' : ''}${qPt.residual.toFixed(4)} / ${hPt.residual >= 0 ? '+' : ''}${hPt.residual.toFixed(4)}</span></div>
       `;
@@ -691,7 +705,7 @@ export function serializeStandaloneSvg(svgEl) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n${new XMLSerializer().serializeToString(clone)}`;
 }
 
-export async function exportPng300Dpi(svgEl, filename = 'nmr-csp-isotherm-300dpi.png') {
+export async function exportPng300Dpi(svgEl, filename = 'saturation-binding-isotherm-300dpi.png') {
   const svgMarkup = serializeStandaloneSvg(svgEl);
   const w = Number(svgEl.getAttribute('width')) || 900;
   const h = Number(svgEl.getAttribute('height')) || 588;

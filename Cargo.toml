@@ -7,10 +7,10 @@ members = [
 resolver = "2"
 
 [workspace.package]
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 license = "MIT"
-repository = "https://github.com/zogentry/nmr-csp-fitter"
+repository = "https://github.com/zogentry/saturation-binding-depletion-calculator"
 
 [profile.release]
 lto = true

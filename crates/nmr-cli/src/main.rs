@@ -66,7 +66,7 @@ fn parse_comparison_payload(text: &str) -> Result<(ComparisonInput, FitConfig), 
 fn print_help() {
     println!(
         "\
-nmr-fit {} — NMR CSP binding & ligand-depletion fitting CLI
+nmr-fit {} — Saturation-Binding Assay Ligand-Depletion Calculator CLI
 
 USAGE:
   nmr-fit --preset <id> [OPTIONS]
@@ -82,8 +82,8 @@ USAGE:
 OPTIONS:
   --preset <id>                  Fit a synthetic mock preset (mock-1 .. mock-6)
   --input <file.json>            Load single TitrationInput JSON payload
-  --csv <file.csv>               Load two-column CSV/TSV ([L]_t, delta_shift)
-  --pt <conc>                    Total macromolecule concentration [P]_t for --csv
+  --csv <file.csv>               Load two-column CSV/TSV ([L]_t, signal)
+  --pt <conc>                    Total target concentration [P]_t for --csv
   --unit <label>                 Concentration unit label for --csv (default: µM)
   --stdin                        Read single-curve JSON payload from stdin
   --compare-preset <id>          Fit a 2-curve comparison preset (e.g. depletion-vs-aggregation)
@@ -92,7 +92,7 @@ OPTIONS:
   --format json|markdown|table   Output format (default: json)
   --svg <out.svg>                Export publication-grade SVG isotherm + residuals
   --log-x                        Use logarithmic ligand axis in exported SVG
-  --normalized                   Normalize Δδ / Δδ_max in exported SVG
+  --normalized                   Normalize R / R_max in exported SVG
   --list-presets                 List built-in synthetic mock curves and exit
   --list-comparison-presets      List built-in 2-curve comparison pairs and exit
   -h, --help                     Show this help message
@@ -131,7 +131,7 @@ fn parse_csv_titration(
 
         if tokens.len() < 2 {
             return Err(format!(
-                "Line {}: expected at least 2 columns ([L]_t and Δδ), found {}",
+                "Line {}: expected at least 2 columns ([L]_t and signal), found {}",
                 line_idx + 1,
                 tokens.len()
             ));
@@ -178,7 +178,7 @@ fn format_markdown(report: &FitReport) -> String {
         &report.quad_hill,
     ];
     let mut out = String::new();
-    out.push_str("# NMR CSP Ligand-Depletion Fit Summary\n\n");
+    out.push_str("# Saturation-Binding Ligand-Depletion Fit Summary\n\n");
     out.push_str(&format!(
         "- **[P]_t:** {} {}\n- **Titration points:** {} (`[L]_min = {} {}`, `[L]_max = {} {}`)\n- **Diagnostic:** {} — {}\n\n",
         format_significant(report.protein_conc, 4),
@@ -192,7 +192,7 @@ fn format_markdown(report: &FitReport) -> String {
         report.diagnostic.summary
     ));
     out.push_str(&format!(
-        "| Model | Δδ_max | K_d ({}) | Hill n | RMSE | R² | AICc | ΔAICc |\n",
+        "| Model | R_max | K_d ({}) | Hill n | RMSE | R² | AICc | ΔAICc |\n",
         report.unit
     ));
     out.push_str("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n");
@@ -223,7 +223,7 @@ fn format_markdown(report: &FitReport) -> String {
 fn format_table(report: &FitReport) -> String {
     let mut out = String::new();
     out.push_str(&format!(
-        "NMR CSP Fit ([P]_t = {} {}, N = {}, [L]_min = {} {})\n",
+        "Saturation-Binding Fit ([P]_t = {} {}, N = {}, [L]_min = {} {})\n",
         format_significant(report.protein_conc, 4),
         report.unit,
         report.n_points,
@@ -237,7 +237,7 @@ fn format_table(report: &FitReport) -> String {
     out.push_str(&format!(
         "{:<22} {:>14} {:>16} {:>14} {:>9} {:>8} {:>9}\n",
         "Model",
-        "Δδ_max",
+        "R_max",
         format!("K_d ({})", report.unit),
         "Hill n",
         "RMSE",
@@ -271,7 +271,7 @@ fn format_table(report: &FitReport) -> String {
 
 fn format_comparison_markdown(cmp: &ComparisonReport) -> String {
     let mut out = String::new();
-    out.push_str("# NMR CSP Multi-Curve Comparison Summary\n\n");
+    out.push_str("# Saturation-Binding Multi-Curve Comparison Summary\n\n");
     for c in &cmp.curves {
         out.push_str(&format!(
             "- **#{} {}** (`[P]_t = {} {}`, N = {}): **{}** — K_d = {} {}, n_corr = {:.2} (Simple Hill n = {:.2})\n",
@@ -297,12 +297,12 @@ fn format_comparison_markdown(cmp: &ComparisonReport) -> String {
             format!("units differ (`{}` vs `{}`)", m.unit_1, m.unit_2)
         };
         out.push_str(&format!(
-            "- **Comparison (#2 vs #1):** {ratio}, `Δn = {:+.2}`, `Δ(Δδ_max) = {:+.4} ppm`\n",
+            "- **Comparison (#2 vs #1):** {ratio}, `Δn = {:+.2}`, `ΔR_max = {:+.4}`\n",
             m.delta_hill_n, m.delta_dmax
         ));
     }
     out.push_str(
-        "\n| Curve | Model | Δδ_max | K_d | Hill n | RMSE | R² | AICc | ΔAICc |\n\
+        "\n| Curve | Model | R_max | K_d | Hill n | RMSE | R² | AICc | ΔAICc |\n\
          | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n",
     );
     for c in &cmp.curves {
@@ -340,16 +340,16 @@ fn format_comparison_markdown(cmp: &ComparisonReport) -> String {
 
 fn format_comparison_table(cmp: &ComparisonReport) -> String {
     let mut out = String::new();
-    out.push_str("NMR CSP Multi-Curve Comparison\n");
+    out.push_str("Saturation-Binding Multi-Curve Comparison\n");
     if let Some(m) = &cmp.comparison {
         if m.same_unit {
             out.push_str(&format!(
-                "Delta (#2 vs #1): Kd ratio = {:.2}x | dKd = {:+.2} {} | dn = {:+.2} | d(dmax) = {:+.4} ppm\n",
+                "Delta (#2 vs #1): Kd ratio = {:.2}x | dKd = {:+.2} {} | dn = {:+.2} | dR_max = {:+.4}\n",
                 m.kd_ratio_2_over_1, m.delta_kd, m.unit_1, m.delta_hill_n, m.delta_dmax
             ));
         } else {
             out.push_str(&format!(
-                "Delta (#2 vs #1): units differ ({} vs {}) | dn = {:+.2} | d(dmax) = {:+.4} ppm\n",
+                "Delta (#2 vs #1): units differ ({} vs {}) | dn = {:+.2} | dR_max = {:+.4}\n",
                 m.unit_1, m.unit_2, m.delta_hill_n, m.delta_dmax
             ));
         }

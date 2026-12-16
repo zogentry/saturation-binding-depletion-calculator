@@ -117,13 +117,19 @@ def test_presets_and_comparison_bridge_parity(tmp_path: Path) -> None:
         )
         assert ComparisonReport.from_json(cli_proc.stdout) == cmp_report
 
-    # Verify depletion-vs-aggregation biophysical diagnostics
+    # Verify depletion-vs-aggregation hit-triage diagnostics
     dep_vs_agg = fit_comparison(pairs[0].to_comparison_input(), bin_path=binary)
     assert dep_vs_agg.curves[0].report.diagnostic.severity == DiagnosticSeverity.CLEAN
+    assert dep_vs_agg.curves[0].report.diagnostic.badge == "True 1:1 Hit — Rescued (n <= 1.15)"
     assert dep_vs_agg.curves[1].report.diagnostic.severity == DiagnosticSeverity.RISK
-    assert dep_vs_agg.curves[0].report.simple_hill.hill_n.value > 1.30
-    assert abs(dep_vs_agg.curves[0].report.quad_hill.hill_n.value - 1.0) < 0.08
-    assert abs(dep_vs_agg.curves[1].report.quad_hill.hill_n.value - 1.95) < 0.08
+    assert (
+        dep_vs_agg.curves[1].report.diagnostic.badge
+        == "Likely False Positive / Aggregator (n > 1.50)"
+    )
+    assert dep_vs_agg.curves[0].report.simple_hill.hill_n.value >= 1.75
+    assert 0.95 <= dep_vs_agg.curves[0].report.quad_hill.hill_n.value <= 1.08
+    assert dep_vs_agg.curves[1].report.simple_hill.hill_n.value >= 1.9
+    assert dep_vs_agg.curves[1].report.quad_hill.hill_n.value >= 1.85
 
     # Test CLI --compare-input, --normalized SVG, and markdown/table output
     cmp_json_path = tmp_path / "compare.json"
@@ -146,10 +152,10 @@ def test_presets_and_comparison_bridge_parity(tmp_path: Path) -> None:
         check=True,
         timeout=30,
     )
-    assert "NMR CSP Multi-Curve Comparison Summary" in md_proc.stdout
+    assert "Saturation-Binding Multi-Curve Comparison Summary" in md_proc.stdout
     svg_text = svg_path.read_text(encoding="utf-8")
     assert svg_text.startswith("<svg ")
-    assert "Normalized CSP" in svg_text
+    assert "Normalized Response R / R_max" in svg_text
     assert "NaN" not in svg_text
 
 
