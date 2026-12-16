@@ -85,21 +85,20 @@ export function readThemePalette() {
   const cs = getComputedStyle(document.documentElement);
   const readVar = (name, fallback) => cs.getPropertyValue(name).trim() || fallback;
   return {
-    bg: readVar('--surface', '#ffffff'),
-    panelBg: readVar('--plot-panel-bg', '#fafbfd'),
-    grid: readVar('--grid-color', '#e2e8f0'),
-    border: readVar('--border', '#cbd5e1'),
-    text: readVar('--text', '#0f172a'),
-    textMuted: readVar('--text-muted', '#475569'),
-    curve1: readVar('--curve1', '#0f766e'),
-    curve1Secondary: readVar('--curve1-secondary', '#0d9488'),
-    curve2: readVar('--curve2', '#d9480f'),
-    curve2Secondary: readVar('--curve2-secondary', '#ea580c'),
-    hill: readVar('--hill-color', '#d97706'),
-    quad: readVar('--quad-color', '#2563eb'),
-    quadHill: readVar('--quadhill-color', '#0f766e'),
-    obs: readVar('--obs-color', '#0f172a'),
-    obsStroke: readVar('--obs-stroke', '#ffffff'),
+    bg: readVar('--bg', '#ffffff'),
+    axis: readVar('--axis', '#181818'),
+    grid: readVar('--grid', '#e0e0e0'),
+    text: readVar('--text', '#111111'),
+    textMuted: readVar('--text-secondary', '#3a3a3a'),
+    obsEdge: readVar('--obs-edge', '#181818'),
+    c1Fill: readVar('--c1-fill', '#88fcb0'),
+    c1Edge: readVar('--c1-edge', '#58a474'),
+    c1Ink: readVar('--c1-ink', '#203828'),
+    c2Fill: readVar('--c2-fill', '#e5989b'),
+    c2Edge: readVar('--c2-edge', '#9e3b42'),
+    c2Ink: readVar('--c2-ink', '#6b1e24'),
+    hillStroke: readVar('--hill-stroke', '#4a4a4a'),
+    quadStroke: readVar('--quad-stroke', '#203828'),
   };
 }
 
@@ -111,7 +110,7 @@ const DEFAULT_SIGNAL_READOUT = {
   obsLabel: 'R_obs',
   predLabel: 'R_pred (Q+H)',
   yAxisRaw: 'Binding Response R (a.u.)',
-  yAxisNorm: 'Normalized R / R_max',
+  yAxisNorm: 'Normalized Response R / R_max',
 };
 
 export function renderInteractivePlot({
@@ -135,25 +134,25 @@ export function renderInteractivePlot({
   const entries = comparisonReport.curves;
   const isMulti = entries.length > 1;
 
-  const width = 900;
-  const height = 588;
-  const left = 76;
-  const right = 26;
+  const width = 840;
+  const height = 528;
+  const left = 74;
+  const right = 24;
   const plotW = width - left - right;
 
-  const topY0 = 24;
-  const topH = 314;
+  const topY0 = 56;
+  const topH = 266;
   const topY1 = topY0 + topH;
 
-  const resY0 = 376;
-  const resH = 144;
+  const resY0 = 354;
+  const resH = 114;
   const resY1 = resY0 + resH;
 
   const maxXLinear = Math.max(comparisonCurves.max_conc * 1.05, comparisonCurves.min_pos_conc * 1.1);
   const logMin = Math.max(comparisonCurves.min_pos_conc * 0.45, 1e-12);
   const logMax = Math.max(comparisonCurves.max_conc * 1.2, logMin * 10);
-  const breakLaneW = logX && comparisonCurves.has_zero_point ? 54 : 0;
-  const xZeroPx = left + 22;
+  const breakLaneW = logX && comparisonCurves.has_zero_point ? 52 : 0;
+  const xZeroPx = left + 20;
   const xPosStart = left + breakLaneW;
   const xPosW = plotW - breakLaneW;
 
@@ -211,29 +210,33 @@ export function renderInteractivePlot({
     'aria-label': 'Interactive Saturation-Binding Isotherm and Synchronized Residuals',
   });
 
+  const serifStack = '"CMU Serif", "Computer Modern Roman", "STIX Two Text", "DejaVu Serif", Georgia, "Times New Roman", serif';
   const styleNode = el('style', {});
   styleNode.textContent = `
     .nmr-bg { fill: ${palette.bg}; }
-    .nmr-panel { fill: ${palette.panelBg}; stroke: ${palette.border}; stroke-width: 1; }
-    .nmr-grid { stroke: ${palette.grid}; stroke-width: 1; }
-    .nmr-zero { stroke: ${palette.textMuted}; stroke-opacity: 0.65; stroke-width: 1; stroke-dasharray: 4 4; }
-    .nmr-tick { font: 400 11px "SFMono-Regular", Menlo, Consolas, monospace; fill: ${palette.textMuted}; }
-    .nmr-label { font: 600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; fill: ${palette.text}; }
-    .nmr-legend { font: 500 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; fill: ${palette.text}; }
+    .nmr-grid { stroke: ${palette.grid}; stroke-width: 0.9; stroke-dasharray: 2 3; }
+    .nmr-spine { stroke: ${palette.axis}; stroke-width: 1.15; stroke-linecap: square; }
+    .nmr-tick-mark { stroke: ${palette.axis}; stroke-width: 0.95; }
+    .nmr-zero { stroke: ${palette.textMuted}; stroke-opacity: 0.72; stroke-width: 1; stroke-dasharray: 4 3; }
+    .nmr-tick { font: 400 11.5px ${serifStack}; fill: ${palette.axis}; }
+    .nmr-label { font: 600 12.5px ${serifStack}; fill: ${palette.text}; }
+    .nmr-legend { font: 400 12px ${serifStack}; fill: ${palette.text}; }
+    .nmr-legend-strong { font: 600 12px ${serifStack}; fill: ${palette.text}; }
   `;
   svg.appendChild(styleNode);
-  svg.appendChild(el('rect', { class: 'nmr-bg', x: 0, y: 0, width, height, rx: 4 }));
-  svg.appendChild(el('rect', { class: 'nmr-panel', x: left, y: topY0, width: plotW, height: topH, rx: 4 }));
-  svg.appendChild(el('rect', { class: 'nmr-panel', x: left, y: resY0, width: plotW, height: resH, rx: 4 }));
 
-  // Y gridlines (top isotherm)
+  // Clean borderless slide canvas background
+  svg.appendChild(el('rect', { class: 'nmr-bg', x: 0, y: 0, width, height }));
+
+  // Horizontal dotted gridlines only (top isotherm) + outward Y ticks
   for (const yt of niceTicks(yMin, yMax, 5)) {
     const py = mapTopY(yt);
     svg.appendChild(el('line', { class: 'nmr-grid', x1: left, y1: py.toFixed(2), x2: left + plotW, y2: py.toFixed(2) }));
+    svg.appendChild(el('line', { class: 'nmr-tick-mark', x1: (left - 4).toFixed(2), y1: py.toFixed(2), x2: left, y2: py.toFixed(2) }));
     svg.appendChild(el('text', { class: 'nmr-tick', x: left - 8, y: (py + 4).toFixed(2), 'text-anchor': 'end' }, formatTick(yt)));
   }
 
-  // Y gridlines (residuals)
+  // Horizontal dotted gridlines + zero line (residuals) + outward Y ticks
   for (const yt of [-resBound * 0.75, 0, resBound * 0.75]) {
     const py = mapResY(yt);
     svg.appendChild(
@@ -245,33 +248,41 @@ export function renderInteractivePlot({
         y2: py.toFixed(2),
       }),
     );
+    svg.appendChild(el('line', { class: 'nmr-tick-mark', x1: (left - 4).toFixed(2), y1: py.toFixed(2), x2: left, y2: py.toFixed(2) }));
     svg.appendChild(el('text', { class: 'nmr-tick', x: left - 8, y: (py + 4).toFixed(2), 'text-anchor': 'end' }, formatTick(yt)));
   }
 
-  // X gridlines & ticks
+  // L-frame spines (left + bottom only; no top/right borders)
+  svg.appendChild(el('line', { class: 'nmr-spine', x1: left, y1: topY0, x2: left, y2: topY1 }));
+  svg.appendChild(el('line', { class: 'nmr-spine', x1: left, y1: topY1, x2: left + plotW, y2: topY1 }));
+  svg.appendChild(el('line', { class: 'nmr-spine', x1: left, y1: resY0, x2: left, y2: resY1 }));
+  svg.appendChild(el('line', { class: 'nmr-spine', x1: left, y1: resY1, x2: left + plotW, y2: resY1 }));
+
+  // Outward X ticks (no vertical grid cage)
+  const addXTick = (px, label) => {
+    svg.appendChild(el('line', { class: 'nmr-tick-mark', x1: px.toFixed(2), y1: topY1, x2: px.toFixed(2), y2: (topY1 + 3.5).toFixed(2) }));
+    svg.appendChild(el('line', { class: 'nmr-tick-mark', x1: px.toFixed(2), y1: resY1, x2: px.toFixed(2), y2: (resY1 + 4).toFixed(2) }));
+    svg.appendChild(el('text', { class: 'nmr-tick', x: px.toFixed(2), y: (resY1 + 17).toFixed(2), 'text-anchor': 'middle' }, label));
+  };
+
   if (logX) {
     if (comparisonCurves.has_zero_point) {
-      svg.appendChild(el('line', { class: 'nmr-grid', x1: xZeroPx.toFixed(2), y1: topY0, x2: xZeroPx.toFixed(2), y2: topY1 }));
-      svg.appendChild(el('line', { class: 'nmr-grid', x1: xZeroPx.toFixed(2), y1: resY0, x2: xZeroPx.toFixed(2), y2: resY1 }));
-      svg.appendChild(el('text', { class: 'nmr-tick', x: xZeroPx.toFixed(2), y: resY1 + 18, 'text-anchor': 'middle' }, '0'));
-      svg.appendChild(el('text', { class: 'nmr-tick', x: (xPosStart - 8).toFixed(2), y: resY1 + 18, 'text-anchor': 'middle' }, '//'));
+      addXTick(xZeroPx, '0');
+      const bx = xPosStart - 10;
+      svg.appendChild(el('rect', { x: (bx - 5).toFixed(2), y: (resY1 - 2).toFixed(2), width: '10', height: '4', fill: palette.bg }));
+      svg.appendChild(el('rect', { x: (bx - 5).toFixed(2), y: (topY1 - 2).toFixed(2), width: '10', height: '4', fill: palette.bg }));
+      svg.appendChild(el('text', { class: 'nmr-tick', x: bx.toFixed(2), y: (resY1 + 17).toFixed(2), 'text-anchor': 'middle' }, '//'));
     }
     for (const xt of logTicks(logMin, logMax)) {
-      const px = mapX(xt);
-      svg.appendChild(el('line', { class: 'nmr-grid', x1: px.toFixed(2), y1: topY0, x2: px.toFixed(2), y2: topY1 }));
-      svg.appendChild(el('line', { class: 'nmr-grid', x1: px.toFixed(2), y1: resY0, x2: px.toFixed(2), y2: resY1 }));
-      svg.appendChild(el('text', { class: 'nmr-tick', x: px.toFixed(2), y: resY1 + 18, 'text-anchor': 'middle' }, formatTick(xt)));
+      addXTick(mapX(xt), formatTick(xt));
     }
   } else {
     for (const xt of niceTicks(0, maxXLinear, 6)) {
-      const px = mapX(xt);
-      svg.appendChild(el('line', { class: 'nmr-grid', x1: px.toFixed(2), y1: topY0, x2: px.toFixed(2), y2: topY1 }));
-      svg.appendChild(el('line', { class: 'nmr-grid', x1: px.toFixed(2), y1: resY0, x2: px.toFixed(2), y2: resY1 }));
-      svg.appendChild(el('text', { class: 'nmr-tick', x: px.toFixed(2), y: resY1 + 18, 'text-anchor': 'middle' }, formatTick(xt)));
+      addXTick(mapX(xt), formatTick(xt));
     }
   }
 
-  // Reference saturation asymptote line(s)
+  // Reference saturation asymptote
   if (normalized) {
     const satY = mapTopY(1.0);
     svg.appendChild(
@@ -281,8 +292,8 @@ export function renderInteractivePlot({
         x2: left + plotW,
         y2: satY.toFixed(2),
         stroke: palette.textMuted,
-        'stroke-opacity': '0.4',
-        'stroke-width': '1',
+        'stroke-opacity': '0.42',
+        'stroke-width': '0.9',
         'stroke-dasharray': '4 4',
       }),
     );
@@ -294,9 +305,9 @@ export function renderInteractivePlot({
         y1: dmaxY.toFixed(2),
         x2: left + plotW,
         y2: dmaxY.toFixed(2),
-        stroke: palette.quadHill,
+        stroke: palette.c1Edge,
         'stroke-opacity': '0.35',
-        'stroke-width': '1',
+        'stroke-width': '0.9',
         'stroke-dasharray': '4 4',
       }),
     );
@@ -313,11 +324,12 @@ export function renderInteractivePlot({
     const curvePts = logX ? sampledEntry.samples.log_x : sampledEntry.samples.linear;
 
     const isSecond = entry.index === 2;
-    const primaryColor = isSecond ? palette.curve2 : palette.curve1;
-    const secondaryColor = isSecond ? palette.curve2Secondary : palette.curve1Secondary;
-    const strokeQH = isMulti ? primaryColor : palette.quadHill;
-    const strokeQuad = isMulti ? secondaryColor : palette.quad;
-    const strokeHill = isMulti ? secondaryColor : palette.hill;
+    const fillColor = isSecond ? palette.c2Fill : palette.c1Fill;
+    const strokeQH = isSecond ? palette.c2Edge : palette.c1Edge;
+    const strokeQuad = isSecond ? palette.c2Ink : palette.quadStroke;
+    const strokeHill = isMulti
+      ? (isSecond ? palette.c2Edge : palette.hillStroke)
+      : palette.c2Edge;
 
     const buildPath = (field) =>
       curvePts
@@ -335,8 +347,8 @@ export function renderInteractivePlot({
           d: buildPath('simple_hill'),
           fill: 'none',
           stroke: strokeHill,
-          'stroke-opacity': isMulti ? '0.68' : '0.95',
-          'stroke-width': isMulti ? '1.8' : '2',
+          'stroke-opacity': isMulti ? '0.72' : '0.88',
+          'stroke-width': '1.6',
           'stroke-dasharray': '6 4',
         }),
       );
@@ -349,9 +361,9 @@ export function renderInteractivePlot({
           d: buildPath('williamson_quad'),
           fill: 'none',
           stroke: strokeQuad,
-          'stroke-opacity': isMulti ? '0.85' : '0.95',
-          'stroke-width': isMulti ? '1.9' : '2',
-          'stroke-dasharray': '2.5 3',
+          'stroke-opacity': '0.82',
+          'stroke-width': '1.7',
+          'stroke-dasharray': '2.2 3',
         }),
       );
     }
@@ -363,7 +375,7 @@ export function renderInteractivePlot({
           d: buildPath('quad_hill'),
           fill: 'none',
           stroke: strokeQH,
-          'stroke-width': '2.6',
+          'stroke-width': '2.35',
         }),
       );
     }
@@ -381,9 +393,9 @@ export function renderInteractivePlot({
         if (isSecond) {
           svg.appendChild(
             el('polygon', {
-              points: diamondPoints(px, py, 3.0),
+              points: diamondPoints(px, py, 2.8),
               fill: strokeHill,
-              'fill-opacity': '0.55',
+              'fill-opacity': '0.62',
             }),
           );
         } else {
@@ -391,9 +403,9 @@ export function renderInteractivePlot({
             el('circle', {
               cx: px.toFixed(2),
               cy: py.toFixed(2),
-              r: '2.6',
+              r: '2.5',
               fill: strokeHill,
-              'fill-opacity': isMulti ? '0.55' : '0.82',
+              'fill-opacity': '0.68',
             }),
           );
         }
@@ -402,12 +414,12 @@ export function renderInteractivePlot({
         const py = mapResY(qPt.residual / ys);
         svg.appendChild(
           el('rect', {
-            x: (px - 2.4).toFixed(2),
-            y: (py - 2.4).toFixed(2),
-            width: '4.8',
-            height: '4.8',
+            x: (px - 2.3).toFixed(2),
+            y: (py - 2.3).toFixed(2),
+            width: '4.6',
+            height: '4.6',
             fill: strokeQuad,
-            'fill-opacity': isMulti ? '0.62' : '0.82',
+            'fill-opacity': '0.68',
           }),
         );
       }
@@ -419,17 +431,17 @@ export function renderInteractivePlot({
             x2: px.toFixed(2),
             y2: resY.toFixed(2),
             stroke: strokeQH,
-            'stroke-opacity': '0.8',
-            'stroke-width': '1.4',
+            'stroke-opacity': '0.78',
+            'stroke-width': '1.25',
           }),
         );
         if (isSecond) {
           svg.appendChild(
             el('polygon', {
-              points: diamondPoints(px, resY, 4.5),
-              fill: strokeQH,
-              stroke: palette.obsStroke,
-              'stroke-width': '1',
+              points: diamondPoints(px, resY, 4.4),
+              fill: fillColor,
+              stroke: palette.obsEdge,
+              'stroke-width': '1.0',
             }),
           );
         } else {
@@ -437,10 +449,10 @@ export function renderInteractivePlot({
             el('circle', {
               cx: px.toFixed(2),
               cy: resY.toFixed(2),
-              r: '3.7',
-              fill: strokeQH,
-              stroke: palette.obsStroke,
-              'stroke-width': '1',
+              r: '3.6',
+              fill: fillColor,
+              stroke: palette.obsEdge,
+              'stroke-width': '1.0',
             }),
           );
         }
@@ -451,10 +463,10 @@ export function renderInteractivePlot({
           el('polygon', {
             class: 'nmr-data-point',
             'data-curve-index': String(entry.index),
-            points: diamondPoints(px, obsY, 5.6),
-            fill: primaryColor,
-            stroke: palette.obsStroke,
-            'stroke-width': '1.5',
+            points: diamondPoints(px, obsY, 5.4),
+            fill: fillColor,
+            stroke: palette.obsEdge,
+            'stroke-width': '1.15',
           }),
         );
       } else {
@@ -465,9 +477,9 @@ export function renderInteractivePlot({
             cx: px.toFixed(2),
             cy: obsY.toFixed(2),
             r: '4.6',
-            fill: isMulti ? primaryColor : palette.obs,
-            stroke: palette.obsStroke,
-            'stroke-width': '1.5',
+            fill: fillColor,
+            stroke: palette.obsEdge,
+            'stroke-width': '1.15',
           }),
         );
       }
@@ -476,7 +488,7 @@ export function renderInteractivePlot({
         curveIndex: entry.index,
         curveLabel: entry.label,
         unit: r.unit,
-        color: primaryColor,
+        color: strokeQH,
         yScale: ys,
         pointNumber: qhPt.index + 1,
         px,
@@ -489,83 +501,78 @@ export function renderInteractivePlot({
     }
   }
 
-  // Legend box (bottom right of top panel)
+  // Frameless legend in top margin strip (zero borders/boxes)
+  const shortLabel = (s, max = 30) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
   if (isMulti) {
-    const legW = 342;
-    const legH = 82;
-    const legX = left + plotW - legW - 10;
-    const legY = topY1 - legH - 10;
-    const shortLabel = (s) => (s.length > 30 ? `${s.slice(0, 29)}…` : s);
-    svg.appendChild(
-      el('rect', {
-        x: legX,
-        y: legY,
-        width: legW,
-        height: legH,
-        rx: 4,
-        fill: palette.bg,
-        'fill-opacity': '0.93',
-        stroke: palette.border,
-      }),
-    );
     const e1 = entries[0];
     const e2 = entries[1];
-    svg.appendChild(el('circle', { cx: legX + 16, cy: legY + 18, r: 4.3, fill: palette.curve1 }));
-    svg.appendChild(
-      el(
-        'text',
-        { class: 'nmr-legend', x: legX + 30, y: legY + 22 },
-        `#1 ${shortLabel(e1.label)} (n = ${e1.report.quad_hill.hill_n.value.toFixed(2)})`,
-      ),
-    );
-    svg.appendChild(el('polygon', { points: diamondPoints(legX + 16, legY + 38, 5.0), fill: palette.curve2 }));
-    svg.appendChild(
-      el(
-        'text',
-        { class: 'nmr-legend', x: legX + 30, y: legY + 42 },
-        `#2 ${shortLabel(e2.label)} (n = ${e2.report.quad_hill.hill_n.value.toFixed(2)})`,
-      ),
-    );
+    const x1 = left + 8;
+    const x2 = left + Math.round(plotW * 0.46);
 
-    svg.appendChild(el('line', { x1: legX + 10, y1: legY + 62, x2: legX + 28, y2: legY + 62, stroke: palette.text, 'stroke-width': 2.4 }));
-    svg.appendChild(el('text', { class: 'nmr-legend', x: legX + 33, y: legY + 66 }, 'Quad+Hill'));
-    svg.appendChild(el('line', { x1: legX + 110, y1: legY + 62, x2: legX + 128, y2: legY + 62, stroke: palette.textMuted, 'stroke-width': 2, 'stroke-dasharray': '2.5 3' }));
-    svg.appendChild(el('text', { class: 'nmr-legend', x: legX + 133, y: legY + 66 }, 'Quad (n=1)'));
-    svg.appendChild(el('line', { x1: legX + 220, y1: legY + 62, x2: legX + 238, y2: legY + 62, stroke: palette.textMuted, 'stroke-width': 2, 'stroke-dasharray': '6 4' }));
-    svg.appendChild(el('text', { class: 'nmr-legend', x: legX + 243, y: legY + 66 }, 'Hill'));
-  } else {
-    const r = entries[0].report;
-    const legX = left + plotW - 224;
-    const legY = topY1 - 92;
     svg.appendChild(
-      el('rect', {
-        x: legX,
-        y: legY,
-        width: 212,
-        height: 82,
-        rx: 4,
-        fill: palette.bg,
-        'fill-opacity': '0.92',
-        stroke: palette.border,
+      el('circle', {
+        cx: x1,
+        cy: 16,
+        r: '4.4',
+        fill: palette.c1Fill,
+        stroke: palette.obsEdge,
+        'stroke-width': '1.05',
       }),
     );
-    svg.appendChild(el('circle', { cx: legX + 18, cy: legY + 18, r: 4, fill: palette.obs }));
-    svg.appendChild(el('text', { class: 'nmr-legend', x: legX + 34, y: legY + 22 }, `Observed ${signal.symbol}`));
-    svg.appendChild(el('line', { x1: legX + 10, y1: legY + 36, x2: legX + 26, y2: legY + 36, stroke: palette.quadHill, 'stroke-width': 2.6 }));
-    svg.appendChild(el('text', { class: 'nmr-legend', x: legX + 34, y: legY + 40 }, `Quad + Hill (n = ${r.quad_hill.hill_n.value.toFixed(2)})`));
-    svg.appendChild(el('line', { x1: legX + 10, y1: legY + 53, x2: legX + 26, y2: legY + 53, stroke: palette.quad, 'stroke-width': 2, 'stroke-dasharray': '3 3' }));
-    svg.appendChild(el('text', { class: 'nmr-legend', x: legX + 34, y: legY + 57 }, '1:1 Quad (n = 1)'));
-    svg.appendChild(el('line', { x1: legX + 10, y1: legY + 70, x2: legX + 26, y2: legY + 70, stroke: palette.hill, 'stroke-width': 2, 'stroke-dasharray': '6 4' }));
-    svg.appendChild(el('text', { class: 'nmr-legend', x: legX + 34, y: legY + 74 }, `Simple Hill (n = ${r.simple_hill.hill_n.value.toFixed(2)})`));
+    svg.appendChild(
+      el(
+        'text',
+        { class: 'nmr-legend-strong', x: x1 + 11, y: 20 },
+        `#1 ${shortLabel(e1.label)} (n_corr = ${e1.report.quad_hill.hill_n.value.toFixed(2)})`,
+      ),
+    );
+
+    svg.appendChild(
+      el('polygon', {
+        points: diamondPoints(x2, 16, 5.0),
+        fill: palette.c2Fill,
+        stroke: palette.obsEdge,
+        'stroke-width': '1.05',
+      }),
+    );
+    svg.appendChild(
+      el(
+        'text',
+        { class: 'nmr-legend-strong', x: x2 + 11, y: 20 },
+        `#2 ${shortLabel(e2.label)} (n_corr = ${e2.report.quad_hill.hill_n.value.toFixed(2)})`,
+      ),
+    );
+
+    const mx = left + 2;
+    svg.appendChild(el('line', { x1: mx, y1: 37, x2: mx + 20, y2: 37, stroke: palette.c1Edge, 'stroke-width': '2.35' }));
+    svg.appendChild(el('text', { class: 'nmr-legend', x: mx + 26, y: 41 }, 'Quad+Hill (exact)'));
+    svg.appendChild(el('line', { x1: mx + 154, y1: 37, x2: mx + 174, y2: 37, stroke: palette.quadStroke, 'stroke-width': '1.7', 'stroke-dasharray': '2.2 3' }));
+    svg.appendChild(el('text', { class: 'nmr-legend', x: mx + 180, y: 41 }, '1:1 Quad (n = 1)'));
+    svg.appendChild(el('line', { x1: mx + 300, y1: 37, x2: mx + 320, y2: 37, stroke: palette.hillStroke, 'stroke-width': '1.6', 'stroke-dasharray': '6 4' }));
+    svg.appendChild(el('text', { class: 'nmr-legend', x: mx + 326, y: 41 }, 'Simple Hill'));
+  } else {
+    const r = entries[0].report;
+    const x0 = left + 4;
+    svg.appendChild(el('circle', { cx: x0, cy: 26, r: '4.3', fill: palette.c1Fill, stroke: palette.obsEdge, 'stroke-width': '1.05' }));
+    svg.appendChild(el('text', { class: 'nmr-legend-strong', x: x0 + 10, y: 30 }, `Observed ${signal.symbol}`));
+
+    svg.appendChild(el('line', { x1: x0 + 104, y1: 26, x2: x0 + 124, y2: 26, stroke: palette.c1Edge, 'stroke-width': '2.35' }));
+    svg.appendChild(el('text', { class: 'nmr-legend', x: x0 + 130, y: 30 }, `Quad+Hill (n_corr = ${r.quad_hill.hill_n.value.toFixed(2)})`));
+
+    svg.appendChild(el('line', { x1: x0 + 300, y1: 26, x2: x0 + 320, y2: 26, stroke: palette.quadStroke, 'stroke-width': '1.7', 'stroke-dasharray': '2.2 3' }));
+    svg.appendChild(el('text', { class: 'nmr-legend', x: x0 + 326, y: 30 }, '1:1 Quad (n = 1)'));
+
+    svg.appendChild(el('line', { x1: x0 + 448, y1: 26, x2: x0 + 468, y2: 26, stroke: palette.c2Edge, 'stroke-width': '1.6', 'stroke-dasharray': '6 4' }));
+    svg.appendChild(el('text', { class: 'nmr-legend', x: x0 + 474, y: 30 }, `Simple Hill (n = ${r.simple_hill.hill_n.value.toFixed(2)})`));
   }
 
-  // Axis labels
+  // Axis labels (serif, high-contrast)
   const units = [...new Set(entries.map((e) => e.report.unit))];
   const unitLabel = units.join(' / ');
   svg.appendChild(
     el(
       'text',
-      { class: 'nmr-label', x: left + plotW * 0.5, y: resY1 + 44, 'text-anchor': 'middle' },
+      { class: 'nmr-label', x: left + plotW * 0.5, y: resY1 + 42, 'text-anchor': 'middle' },
       `Total Ligand [L]_t (${unitLabel})`,
     ),
   );
@@ -574,7 +581,7 @@ export function renderInteractivePlot({
       'text',
       {
         class: 'nmr-label',
-        transform: `translate(22 ${(topY0 + topH * 0.5).toFixed(2)}) rotate(-90)`,
+        transform: `translate(19 ${(topY0 + topH * 0.5).toFixed(2)}) rotate(-90)`,
         'text-anchor': 'middle',
       },
       normalized ? signal.yAxisNorm : signal.yAxisRaw,
@@ -585,7 +592,7 @@ export function renderInteractivePlot({
       'text',
       {
         class: 'nmr-label',
-        transform: `translate(22 ${(resY0 + resH * 0.5).toFixed(2)}) rotate(-90)`,
+        transform: `translate(19 ${(resY0 + resH * 0.5).toFixed(2)}) rotate(-90)`,
         'text-anchor': 'middle',
       },
       normalized ? 'Norm. Res.' : 'Residual',
@@ -610,8 +617,8 @@ export function renderInteractivePlot({
     cy: 0,
     r: '8',
     fill: 'none',
-    stroke: palette.curve1,
-    'stroke-width': '2',
+    stroke: palette.c1Edge,
+    'stroke-width': '1.8',
     visibility: 'hidden',
   });
   svg.appendChild(crosshairLine);
@@ -645,7 +652,6 @@ export function renderInteractivePlot({
     for (const pm of pointMeta) {
       const dx = pm.px - svgX;
       const dy = (inResPanel ? pm.resY : pm.obsY) - svgY;
-      // Weight X slightly more strongly so horizontal scrubbing tracks data smoothly, while Y disambiguates #1 vs #2
       const score = dx * dx * 1.4 + dy * dy;
       if (score < bestScore) {
         bestScore = score;
@@ -707,8 +713,8 @@ export function serializeStandaloneSvg(svgEl) {
 
 export async function exportPng300Dpi(svgEl, filename = 'saturation-binding-isotherm-300dpi.png') {
   const svgMarkup = serializeStandaloneSvg(svgEl);
-  const w = Number(svgEl.getAttribute('width')) || 900;
-  const h = Number(svgEl.getAttribute('height')) || 588;
+  const w = Number(svgEl.getAttribute('width')) || 840;
+  const h = Number(svgEl.getAttribute('height')) || 528;
   const scale = 300 / 96;
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(w * scale);

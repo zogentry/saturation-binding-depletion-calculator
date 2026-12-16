@@ -44,20 +44,20 @@ When any direct saturation-binding assay is run at elevated target concentration
 
 ---
 
-## Web Workbench Features
+## Web Workbench Features (`v1.2.0`)
 
-- **Preloaded Hit-Triage Comparison Pair:** Opens directly to **True Potent 1:1 vs. Aggregator** (`#1` potent 1:1 tight binder at $[P]_t = 50\ \mu\text{M},\ K_d = 2.5\ \mu\text{M}$ vs. `#2` true aggregator at $[P]_t = 50\ \mu\text{M},\ K_d = 55\ \mu\text{M},\ n = 2.00$). Both have naive Simple Hill $n_{\text{app}} \approx 1.9\text{–}2.0$, yet only Curve `#1` rescues cleanly to $n_{\text{corr}} = 1.00$ (**True 1:1 Hit — Rescued**) while Curve `#2` remains steep (**Likely False Positive / Aggregator**). Also includes **Protein Conc. Control** ($[P]_t = 20$ vs. $100\ \mu\text{M}$ recovering identical $K_d = 35\ \mu\text{M}$), **Tight vs. Weak 1:1**, and 6 individual synthetic mock curves (`mock-1`..`mock-6`).
-- **Signal / Assay Readout Selector:** Dynamically switches axis labels, KPI cards, table headers, CSV, Markdown, and SVG exports across `Response (a.u.)`, `Δδ (ppm) — NMR CSP`, `ΔmP — FP / Anisotropy`, `ΔFnorm (‰) — MST`, `RU — SPR / BLI`, and `RFU — Fluorescence`.
-- **Segmented `#1` / `#2` Data Editor:** Switch seamlessly between Curve `#1` and Curve `#2` (or toggle single-curve mode), edit curve labels, $[P]_t$, concentration units (`µM`, `nM`, `mM`), separate columns, 2-column TSV/CSV paste, or drag-and-drop `.csv`/`.tsv` files with independent per-curve validation.
+- **Golden-Ratio One-Pager Slide (`TerraBind-Mint` + Progressive Disclosure):** Opens above the fold with a conclusion punchline, 2 concise triage bullets with status pills (`True 1:1 Hit — Rescued (n <= 1.15)` vs. `Likely False Positive / Aggregator`), a 4-row serif booktabs summary table, and a borderless L-frame SVG isotherm & residual canvas. Full data inputs (`Edit Data`), complete diagnostic tables (`Full Tables`), equations (`Methods`), and exports (`Export ▾`) stay cleanly tucked behind expandable drawers/menus until needed.
+- **Preloaded Hit-Triage Scenarios:** Opens directly to **True Potent 1:1 vs. Aggregator** (`#1` potent 1:1 tight binder at $[P]_t = 50\ \mu\text{M},\ K_d = 2.5\ \mu\text{M}$ vs. `#2` true aggregator at $[P]_t = 50\ \mu\text{M},\ K_d = 55\ \mu\text{M},\ n = 2.00$). Also includes **Protein Conc. Control** ($[P]_t = 20$ vs. $100\ \mu\text{M}$ recovering identical $K_d = 35\ \mu\text{M}$), **Tight vs. Weak 1:1**, and 6 individual synthetic mock curves (`mock-1`..`mock-6`).
+- **Signal / Assay Readout Selector:** Dynamically switches axis labels, booktabs headers, CSV, Markdown, and SVG exports across `Response (a.u.)`, `Δδ (ppm) — NMR CSP`, `ΔmP — FP / Anisotropy`, `ΔFnorm (‰) — MST`, `RU — SPR / BLI`, and `RFU — Fluorescence`.
+- **Segmented `#1` / `#2` Data Editor (`Edit Data`):** Switch seamlessly between Curve `#1` and Curve `#2` (or toggle single-curve mode), edit curve labels, $[P]_t$, concentration units (`µM`, `nM`, `mM`), separate columns, 2-column TSV/CSV paste, or drag-and-drop `.csv`/`.tsv` files with independent per-curve validation.
 - **Shared-Axis Interactive SVG Plot & Synchronized Residuals:**
   - `Linear X` / `Log₁₀ X` (with broken-axis zero lane)
   - `Raw Signal` / `Normalized R / R_max` (fractional saturation overlay for curves with differing signal amplitudes)
   - Independent model overlays (`Quad+Hill`, `Quad (n=1)`, `Simple Hill`)
-  - Accessible dual markers (`#1` circle `●` teal, `#2` diamond `◆` coral) and hover crosshair readout (`#1.3`, $[L]_t$, $[L]_{\text{free}}$, % depletion, $R_{\text{obs}}$, $R_{\text{pred}}$, residuals)
-- **Indexed Diagnostic Tables & Exports:**
-  - Model Comparison table with `#1` / `#2` curve pills and best-model parsimony star (`★`)
-  - Point-by-Point Depletion & Residual table with `All Curves` | `#1` | `#2` filters, `Input Order` | `Sorted [L]_t`, and `1.1`..`2.10` row indices
-  - One-click **SVG**, **300-DPI PNG**, **CSV**, **JSON**, and **Markdown Summary** exports
+  - Accessible dual markers (`#1` mint circle `●`, `#2` muted-coral diamond `◆`) and hover crosshair readout (`#1.3`, $[L]_t$, $[L]_{\text{free}}$, % depletion, $R_{\text{obs}}$, $R_{\text{pred}}$, residuals)
+- **Full Tables & Exports (`Full Tables` / `Export ▾`):**
+  - Complete Model Comparison table (`★`) and Point-by-Point Depletion & Residual table (`All Curves` | `#1` | `#2`, `Input Order` | `Sorted [L]_t`, indices `1.1`..`2.10`)
+  - Publication **SVG**, **300-DPI PNG**, **CSV**, **JSON**, and **Markdown Summary** exports
 - **100% Offline & Synthetic:** Compiles to a single self-contained `dist/index.html` with zero external runtime requests. All built-in presets are 100% synthetic data generated deterministically from exact physical equations plus `±0.0025` synthetic noise.
 
 ---

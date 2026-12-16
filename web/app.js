@@ -365,8 +365,15 @@ async function boot() {
 
   const els = {
     themeToggle: document.getElementById('theme-toggle'),
+    toggleEditorBtn: document.getElementById('toggle-editor-btn'),
+    editorDrawer: document.getElementById('editor-drawer'),
+    openEditorInlineBtn: document.getElementById('open-editor-inline-btn'),
+    toggleTablesBtn: document.getElementById('toggle-tables-btn'),
+    tablesDrawer: document.getElementById('tables-drawer'),
     methodsToggle: document.getElementById('methods-toggle'),
     methodsDrawer: document.getElementById('methods-drawer'),
+    exportMenuBtn: document.getElementById('export-menu-btn'),
+    exportMenu: document.getElementById('export-menu'),
     comparisonPresetList: document.getElementById('comparison-preset-list'),
     presetList: document.getElementById('preset-list'),
     mockTargetHint: document.getElementById('mock-target-hint'),
@@ -391,8 +398,13 @@ async function boot() {
     fileInput: document.getElementById('file-input'),
     validationError: document.getElementById('validation-error'),
     fitNowBtn: document.getElementById('fit-now-btn'),
-    curveCardsGrid: document.getElementById('curve-cards-grid'),
-    comparisonDeltaBar: document.getElementById('comparison-delta-bar'),
+    slidePunchline: document.getElementById('slide-punchline'),
+    slideTakeaways: document.getElementById('slide-takeaways'),
+    slideSummaryTableBody: document.querySelector('#slide-summary-table tbody'),
+    slideThRmax: document.getElementById('slide-th-rmax'),
+    slideThRunit: document.getElementById('slide-th-runit'),
+    slideThKdunit: document.getElementById('slide-th-kdunit'),
+    slideFootnote: document.getElementById('slide-footnote'),
     scaleLinearBtn: document.getElementById('scale-linear-btn'),
     scaleLogBtn: document.getElementById('scale-log-btn'),
     yRawBtn: document.getElementById('y-raw-btn'),
@@ -435,6 +447,10 @@ async function boot() {
     if (els.thModelDmax) els.thModelDmax.textContent = `${sig.maxSymbol} ± SE`;
     if (els.thPointsObs) els.thPointsObs.textContent = sig.obsLabel;
     if (els.thPointsPred) els.thPointsPred.textContent = sig.predLabel;
+    if (els.slideThRmax) els.slideThRmax.textContent = sig.maxSymbol;
+    if (els.slideThRunit) {
+      els.slideThRunit.textContent = sig.unit ? `(${sig.unit})` : '(signal)';
+    }
   }
 
   function applyTheme(theme) {
@@ -466,10 +482,60 @@ async function boot() {
     applyTheme(current === 'dark' ? 'light' : 'dark');
   });
 
-  els.methodsToggle.addEventListener('click', () => {
-    const hidden = els.methodsDrawer.classList.toggle('hidden');
-    els.methodsToggle.setAttribute('aria-expanded', String(!hidden));
+  function setDrawerOpen(drawerEl, toggleBtn, open) {
+    if (!drawerEl) return;
+    drawerEl.classList.toggle('hidden', !open);
+    if (toggleBtn) {
+      toggleBtn.setAttribute('aria-expanded', String(open));
+      toggleBtn.classList.toggle('active', open);
+    }
+  }
+
+  function setExportMenuOpen(open) {
+    if (!els.exportMenu || !els.exportMenuBtn) return;
+    els.exportMenu.classList.toggle('hidden', !open);
+    els.exportMenuBtn.setAttribute('aria-expanded', String(open));
+  }
+
+  els.methodsToggle?.addEventListener('click', () => {
+    const isHidden = els.methodsDrawer.classList.contains('hidden');
+    setDrawerOpen(els.methodsDrawer, els.methodsToggle, isHidden);
   });
+
+  els.toggleEditorBtn?.addEventListener('click', () => {
+    const isHidden = els.editorDrawer.classList.contains('hidden');
+    setDrawerOpen(els.editorDrawer, els.toggleEditorBtn, isHidden);
+  });
+
+  els.openEditorInlineBtn?.addEventListener('click', () => {
+    setDrawerOpen(els.editorDrawer, els.toggleEditorBtn, true);
+    els.editorDrawer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
+
+  els.toggleTablesBtn?.addEventListener('click', () => {
+    const isHidden = els.tablesDrawer.classList.contains('hidden');
+    setDrawerOpen(els.tablesDrawer, els.toggleTablesBtn, isHidden);
+  });
+
+  els.exportMenuBtn?.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const isHidden = els.exportMenu.classList.contains('hidden');
+    setExportMenuOpen(isHidden);
+  });
+
+  document.addEventListener('click', (ev) => {
+    if (!els.exportMenu || els.exportMenu.classList.contains('hidden')) return;
+    if (!els.exportMenu.contains(ev.target) && ev.target !== els.exportMenuBtn) {
+      setExportMenuOpen(false);
+    }
+  });
+
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') {
+      setExportMenuOpen(false);
+    }
+  });
+
 
   function setErrorBanner(message) {
     if (!message) {
@@ -477,6 +543,7 @@ async function boot() {
       els.validationError.classList.add('hidden');
       return;
     }
+    setDrawerOpen(els.editorDrawer, els.toggleEditorBtn, true);
     els.validationError.textContent = message;
     els.validationError.classList.remove('hidden');
   }
@@ -617,97 +684,179 @@ async function boot() {
     });
   }
 
-  function renderSummaryCards(cmpReport) {
+  function buildSlidePunchline(cmpReport) {
     const curves = cmpReport.curves;
-    const sig = currentReadout();
-    els.curveCardsGrid.classList.toggle('single-mode', curves.length === 1);
-    els.curveCardsGrid.innerHTML = '';
+    if (curves.length === 2) {
+      const [c1, c2] = curves;
+      const r1 = c1.report;
+      const r2 = c2.report;
+      const m = cmpReport.comparison;
+      if (
+        r1.diagnostic.severity === 'clean' &&
+        r1.diagnostic.badge.includes('Rescued') &&
+        r2.diagnostic.severity === 'risk'
+      ) {
+        return `#1 (${c1.label}) rescues to true 1:1 stoichiometry (K_d = ${fmtSig(r1.quad_hill.kd.value, 3)} ${r1.unit}, n_corr = ${r1.quad_hill.hill_n.value.toFixed(2)}); #2 remains steep (n_corr = ${r2.quad_hill.hill_n.value.toFixed(2)}).`;
+      }
+      if (
+        m &&
+        m.same_unit &&
+        Math.abs(m.kd_ratio_2_over_1 - 1) <= 0.35 &&
+        r1.diagnostic.severity === 'clean' &&
+        r2.diagnostic.severity === 'clean'
+      ) {
+        return `Exact mass balance recovers invariant 1:1 K_d across [P]_t (${fmtSig(r1.quad_hill.kd.value, 3)} vs ${fmtSig(r2.quad_hill.kd.value, 3)} ${r1.unit}), removing Simple Hill shift.`;
+      }
+      if (m && m.same_unit && m.kd_ratio_2_over_1 >= 2.0) {
+        return `#1 binds ${m.kd_ratio_2_over_1.toFixed(1)}× tighter than #2 (K_d = ${fmtSig(r1.quad_hill.kd.value, 3)} vs ${fmtSig(r2.quad_hill.kd.value, 3)} ${r1.unit}).`;
+      }
+      return `#1 (${r1.diagnostic.badge}) vs #2 (${r2.diagnostic.badge}) resolved across exact 1:1 depletion & Hill models.`;
+    }
+    const c1 = curves[0];
+    const r1 = c1.report;
+    return `${c1.label}: ${r1.diagnostic.badge} — Quad+Hill K_d = ${fmtSig(r1.quad_hill.kd.value, 3)} ${r1.unit} (n_corr = ${r1.quad_hill.hill_n.value.toFixed(2)}).`;
+  }
 
-    for (const entry of curves) {
-      const r = entry.report;
-      const qh = r.quad_hill;
-      const h = r.simple_hill;
-      const diag = r.diagnostic;
-      const bestLabel =
-        r.best_model === 'williamson_quad'
-          ? 'Best: 1:1 Quad (n=1)'
-          : r.best_model === 'quad_hill'
-            ? 'Best: Quad+Hill'
-            : 'Best: Simple Hill';
+  function renderSlideSummary(cmpReport) {
+    const curves = cmpReport.curves;
 
-      const card = document.createElement('div');
-      card.className = `curve-summary-card curve-summary-card--${entry.index}`;
-      card.dataset.curveSummary = String(entry.index);
-      card.innerHTML = `
-        <div class="curve-card-header">
-          <div class="curve-card-ident">
-            <span class="curve-pill curve-pill-${entry.index}">#${entry.index}</span>
-            <span class="curve-card-title">${escapeHtml(entry.label)}</span>
-            <span class="curve-card-pt mono">[P]_t = ${fmtSig(r.protein_conc, 4)} ${escapeHtml(r.unit)}</span>
-          </div>
-          <span class="diag-pill" data-severity="${diag.severity}">${escapeHtml(diag.badge)}</span>
-        </div>
-        <div class="mini-kpi-grid">
-          <div class="mini-kpi">
-            <div class="mini-kpi-label">K_d ± SE (Q+H)</div>
-            <div class="mini-kpi-val" data-kpi="kd">${fmtEstimate(qh.kd, 3, 2)} ${escapeHtml(r.unit)}</div>
-            <div class="mini-kpi-sub">${fmtCI(qh.kd, r.unit, 3)}</div>
-          </div>
-          <div class="mini-kpi">
-            <div class="mini-kpi-label">Corrected Hill n ± SE</div>
-            <div class="mini-kpi-val" data-kpi="hill-n">${fmtEstimate(qh.hill_n, 3, 2)}</div>
-            <div class="mini-kpi-sub">Simple Hill n: ${h.hill_n.value.toFixed(2)}</div>
-          </div>
-          <div class="mini-kpi">
-            <div class="mini-kpi-label">${escapeHtml(sig.maxSymbol)} ± SE</div>
-            <div class="mini-kpi-val" data-kpi="dmax">${fmtEstimate(qh.dmax, 4, 2)} ${escapeHtml(sig.unit)}</div>
-            <div class="mini-kpi-sub">${fmtCI(qh.dmax, sig.unit, 3)}</div>
-          </div>
-          <div class="mini-kpi">
-            <div class="mini-kpi-label">[P]_t / K_d</div>
-            <div class="mini-kpi-val">${qh.pt_over_kd.toFixed(2)}</div>
-            <div class="mini-kpi-sub">Max dep: ${r.max_depletion_pct.toFixed(1)}%</div>
-          </div>
-          <div class="mini-kpi">
-            <div class="mini-kpi-label">R²</div>
-            <div class="mini-kpi-val">${qh.r_squared.toFixed(4)}</div>
-            <div class="mini-kpi-sub">RMSE: ${qh.rmse.toFixed(4)}</div>
-          </div>
-          <div class="mini-kpi">
-            <div class="mini-kpi-label">AICc</div>
-            <div class="mini-kpi-val">${qh.aicc !== null ? qh.aicc.toFixed(2) : '—'}</div>
-            <div class="mini-kpi-sub">${bestLabel}</div>
-          </div>
-        </div>
-        <p class="diag-summary">${escapeHtml(diag.summary)}</p>
-      `;
-      els.curveCardsGrid.appendChild(card);
+    if (els.slidePunchline) {
+      els.slidePunchline.textContent = buildSlidePunchline(cmpReport);
     }
 
-    if (cmpReport.comparison && curves.length === 2) {
-      const m = cmpReport.comparison;
-      const ratioStr = m.same_unit
-        ? `${m.kd_ratio_2_over_1.toFixed(2)}×`
-        : `Units differ (${m.unit_1} vs ${m.unit_2})`;
-      const deltaKdStr = m.same_unit
-        ? `${m.delta_kd >= 0 ? '+' : ''}${fmtSig(m.delta_kd, 3)} ${m.unit_1}`
-        : '—';
-      const deltaNStr = `${m.delta_hill_n >= 0 ? '+' : ''}${m.delta_hill_n.toFixed(2)}`;
-      const deltaDmaxStr = `${m.delta_dmax >= 0 ? '+' : ''}${m.delta_dmax.toFixed(4)} ${sig.unit}`;
+    if (els.slideTakeaways) {
+      els.slideTakeaways.innerHTML = '';
+      for (const entry of curves) {
+        const r = entry.report;
+        const qh = r.quad_hill;
+        const h = r.simple_hill;
+        const diag = r.diagnostic;
+        const li = document.createElement('li');
+        li.className = 'takeaway-item';
+        li.innerHTML = `
+          <span class="takeaway-dash">—</span>
+          <div class="takeaway-body">
+            <span><strong>#${entry.index} ${escapeHtml(entry.label)}</strong>: Simple <span class="nowrap">n = ${h.hill_n.value.toFixed(2)}</span> → <span class="nowrap">n_corr = ${qh.hill_n.value.toFixed(2)}</span> <span class="nowrap">([P]_t/K_d = ${qh.pt_over_kd.toFixed(2)}, ${r.max_depletion_pct.toFixed(0)}% dep.)</span></span>
+            <span class="diag-pill" data-severity="${diag.severity}">${escapeHtml(diag.badge)}</span>
+          </div>
+        `;
+        els.slideTakeaways.appendChild(li);
+      }
+    }
 
-      els.comparisonDeltaBar.innerHTML = `
-        <span class="delta-bar-title">Comparison Delta (#2 vs #1 · Quad + Hill)</span>
-        <div class="delta-chips">
-          <div class="delta-chip"><span class="delta-chip-label">K_d (#2 / #1):</span><span class="delta-chip-val">${escapeHtml(ratioStr)}</span></div>
-          <div class="delta-chip"><span class="delta-chip-label">ΔK_d:</span><span class="delta-chip-val">${escapeHtml(deltaKdStr)}</span></div>
-          <div class="delta-chip"><span class="delta-chip-label">Δn:</span><span class="delta-chip-val">${escapeHtml(deltaNStr)}</span></div>
-          <div class="delta-chip"><span class="delta-chip-label">${escapeHtml(sig.deltaMaxLabel)}:</span><span class="delta-chip-val">${escapeHtml(deltaDmaxStr)}</span></div>
-        </div>
-      `;
-      els.comparisonDeltaBar.classList.remove('hidden');
-    } else {
-      els.comparisonDeltaBar.classList.add('hidden');
-      els.comparisonDeltaBar.innerHTML = '';
+    if (els.slideSummaryTableBody) {
+      const units = [...new Set(curves.map((c) => c.report.unit))];
+      const sameUnit = units.length === 1;
+      if (els.slideThKdunit) {
+        els.slideThKdunit.textContent = sameUnit ? `(${units[0]})` : '(conc.)';
+      }
+
+      const summaryRows = [];
+      if (curves.length === 2) {
+        const [c1, c2] = curves;
+        const heroCurveIndex =
+          c2.report.diagnostic.severity === 'clean' && c1.report.diagnostic.severity !== 'clean'
+            ? c2.index
+            : c1.index;
+        for (const entry of [c1, c2]) {
+          const r = entry.report;
+          summaryRows.push({
+            curveIndex: entry.index,
+            unit: r.unit,
+            rowLabel: `#${entry.index} Simple Hill`,
+            model: r.simple_hill,
+            isHero: false,
+            isComparator: entry.index === 2,
+          });
+          summaryRows.push({
+            curveIndex: entry.index,
+            unit: r.unit,
+            rowLabel: `#${entry.index} Quad+Hill`,
+            model: r.quad_hill,
+            isHero: entry.index === heroCurveIndex,
+            isComparator: entry.index === 2,
+          });
+        }
+      } else {
+        const c1 = curves[0];
+        const r = c1.report;
+        for (const model of [r.simple_hill, r.williamson_quad, r.quad_hill]) {
+          summaryRows.push({
+            curveIndex: c1.index,
+            unit: r.unit,
+            rowLabel: `#1 ${model.label}`,
+            model,
+            isHero: model.model === r.best_model,
+            isComparator: false,
+          });
+        }
+      }
+
+      const bestR2 = Math.max(...summaryRows.map((x) => x.model.r_squared));
+      els.slideSummaryTableBody.innerHTML = '';
+      for (const row of summaryRows) {
+        const tr = document.createElement('tr');
+        if (row.isHero) tr.classList.add('hero-row');
+        else if (row.isComparator) tr.classList.add('comparator-row');
+
+        const tdName = document.createElement('td');
+        tdName.innerHTML = `<span class="curve-badge-dot curve-badge-dot--${row.curveIndex}"></span>${escapeHtml(row.rowLabel)}`;
+        tr.appendChild(tdName);
+
+        const tdDmax = document.createElement('td');
+        tdDmax.textContent = fmtEstimate(row.model.dmax, 3, 2);
+        if (row.isHero) tdDmax.dataset.kpi = 'dmax';
+        tr.appendChild(tdDmax);
+
+        const tdKd = document.createElement('td');
+        tdKd.textContent = sameUnit
+          ? fmtEstimate(row.model.kd, 3, 2)
+          : `${fmtSig(row.model.kd.value, 3)} ${row.unit}`;
+        if (row.isHero) {
+          tdKd.className = 'cell-best';
+          tdKd.dataset.kpi = 'kd';
+        }
+        tr.appendChild(tdKd);
+
+        const tdHill = document.createElement('td');
+        tdHill.textContent =
+          row.model.model === 'williamson_quad' ? '1.00 (fixed)' : row.model.hill_n.value.toFixed(2);
+        if (row.isHero) {
+          tdHill.className = 'cell-best';
+          tdHill.dataset.kpi = 'hill-n';
+        }
+        tr.appendChild(tdHill);
+
+        const tdR2 = document.createElement('td');
+        tdR2.textContent = row.model.r_squared.toFixed(4);
+        if (Math.abs(row.model.r_squared - bestR2) < 1e-6) {
+          tdR2.className = 'cell-best';
+        }
+        tr.appendChild(tdR2);
+
+        els.slideSummaryTableBody.appendChild(tr);
+      }
+    }
+
+    if (els.slideFootnote) {
+      const c1 = curves[0].report;
+      if (curves.length === 2) {
+        const c2 = curves[1].report;
+        const m = cmpReport.comparison;
+        const ratioDesc =
+          m && m.same_unit ? `; K_d(#2/#1) = ${m.kd_ratio_2_over_1.toFixed(2)}×` : '';
+        const ptDesc =
+          c1.protein_conc === c2.protein_conc && c1.unit === c2.unit
+            ? `[P]_t = ${fmtSig(c1.protein_conc, 3)} ${c1.unit}`
+            : `[P]_t = ${fmtSig(c1.protein_conc, 3)} vs ${fmtSig(c2.protein_conc, 3)} ${c1.unit}`;
+        const nDesc =
+          c1.n_points === c2.n_points
+            ? `n = ${c1.n_points} pts/curve`
+            : `n = ${c1.n_points}, ${c2.n_points} pts`;
+        els.slideFootnote.textContent = `${nDesc}, ${ptDesc}${ratioDesc}; ± 1 SE.`;
+      } else {
+        els.slideFootnote.textContent = `Exact mass-balance Quad+Hill; n = ${c1.n_points} pts, [P]_t = ${fmtSig(c1.protein_conc, 3)} ${c1.unit}; ± 1 SE.`;
+      }
     }
   }
 
@@ -850,7 +999,7 @@ async function boot() {
 
       state.comparisonReport = cmpReport;
       state.comparisonCurves = cmpCurves;
-      renderSummaryCards(cmpReport);
+      renderSlideSummary(cmpReport);
       renderModelTable(cmpReport);
       renderPointsTable(cmpReport);
       redrawPlot();
@@ -870,7 +1019,9 @@ async function boot() {
 
   function updatePairHighlight() {
     for (const btn of els.comparisonPresetList.querySelectorAll('.preset-btn')) {
-      btn.classList.toggle('active', btn.dataset.pairId === state.activePairId);
+      const isActive = btn.dataset.pairId === state.activePairId;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-selected', String(isActive));
     }
   }
 
@@ -934,7 +1085,7 @@ async function boot() {
     state.signalReadoutId = els.signalReadoutSelect.value || 'au';
     applySignalReadoutUI();
     if (state.comparisonReport) {
-      renderSummaryCards(state.comparisonReport);
+      renderSlideSummary(state.comparisonReport);
       redrawPlot();
     }
   });
@@ -1046,6 +1197,7 @@ async function boot() {
 
   // Exports
   els.exportSvgBtn.addEventListener('click', () => {
+    setExportMenuOpen(false);
     if (!state.svgEl) return;
     const svgText = serializeStandaloneSvg(state.svgEl);
     globalThis.__nmrLastExportedSvg = svgText;
@@ -1053,11 +1205,13 @@ async function boot() {
   });
 
   els.exportPngBtn.addEventListener('click', async () => {
+    setExportMenuOpen(false);
     if (!state.svgEl) return;
     await exportPng300Dpi(state.svgEl, 'saturation-binding-comparison-300dpi.png');
   });
 
   els.exportCsvBtn.addEventListener('click', () => {
+    setExportMenuOpen(false);
     if (!state.comparisonReport) return;
     const csv = buildCsvExport(state.comparisonReport, currentReadout());
     globalThis.__nmrLastExportedCsv = csv;
@@ -1065,6 +1219,7 @@ async function boot() {
   });
 
   els.exportJsonBtn.addEventListener('click', () => {
+    setExportMenuOpen(false);
     if (!state.comparisonReport) return;
     const json = JSON.stringify(state.comparisonReport, null, 2);
     globalThis.__nmrLastExportedJson = json;
@@ -1076,6 +1231,7 @@ async function boot() {
   });
 
   els.copyMdBtn.addEventListener('click', async () => {
+    setExportMenuOpen(false);
     if (!state.comparisonReport) return;
     const md = buildMarkdownSummary(state.comparisonReport, currentReadout());
     globalThis.__nmrLastMarkdownSummary = md;
@@ -1102,7 +1258,10 @@ async function boot() {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'preset-btn';
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', 'false');
       btn.dataset.pairId = pair.id;
+      btn.title = pair.subtitle;
       const title = document.createElement('span');
       title.className = 'preset-name';
       title.textContent = pair.name;
@@ -1119,7 +1278,7 @@ async function boot() {
     for (const preset of state.presets) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'preset-btn';
+      btn.className = 'mock-chip-btn preset-btn';
       btn.dataset.presetId = preset.id;
       const title = document.createElement('span');
       title.className = 'preset-name';

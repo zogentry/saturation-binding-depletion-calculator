@@ -47,6 +47,17 @@ fn escape_xml(s: &str) -> String {
     out
 }
 
+fn truncate_chars(s: &str, max_chars: usize) -> String {
+    let count = s.chars().count();
+    if count <= max_chars {
+        s.to_owned()
+    } else {
+        let mut out: String = s.chars().take(max_chars.saturating_sub(1)).collect();
+        out.push('…');
+        out
+    }
+}
+
 fn nice_ticks(min_v: f64, max_v: f64, target_count: usize) -> Vec<f64> {
     if !min_v.is_finite() || !max_v.is_finite() || max_v <= min_v || target_count < 2 {
         return vec![min_v, max_v];
@@ -130,6 +141,85 @@ fn diamond_points(cx: f64, cy: f64, r: f64) -> String {
     )
 }
 
+fn write_x_tick(svg: &mut String, px: f64, top_y1: f64, res_y1: f64, label: &str) {
+    writeln!(
+        svg,
+        "<line class=\"tickmark\" x1=\"{px:.2}\" y1=\"{top_y1}\" x2=\"{px:.2}\" y2=\"{:.2}\"/>",
+        top_y1 + 3.5
+    )
+    .ok();
+    writeln!(
+        svg,
+        "<line class=\"tickmark\" x1=\"{px:.2}\" y1=\"{res_y1}\" x2=\"{px:.2}\" y2=\"{:.2}\"/>",
+        res_y1 + 4.0
+    )
+    .ok();
+    writeln!(
+        svg,
+        "<text class=\"tick\" x=\"{px:.2}\" y=\"{:.2}\" text-anchor=\"middle\">{}</text>",
+        res_y1 + 17.0,
+        escape_xml(label)
+    )
+    .ok();
+}
+
+fn write_svg_styles(svg: &mut String) {
+    let serif = "\"CMU Serif\", \"Computer Modern Roman\", \"STIX Two Text\", \"DejaVu Serif\", Georgia, \"Times New Roman\", serif";
+    svg.push_str("<defs><style>\n");
+    writeln!(svg, "  .bg {{ fill: #ffffff; }}").ok();
+    writeln!(
+        svg,
+        "  .title {{ font: 700 15px -apple-system, BlinkMacSystemFont, \"Inter\", \"Segoe UI\", sans-serif; fill: #111111; }}"
+    )
+    .ok();
+    writeln!(
+        svg,
+        "  .subtitle {{ font: 400 11.5px {serif}; fill: #3a3a3a; }}"
+    )
+    .ok();
+    writeln!(
+        svg,
+        "  .spine {{ stroke: #181818; stroke-width: 1.15; stroke-linecap: square; }}"
+    )
+    .ok();
+    writeln!(
+        svg,
+        "  .tickmark {{ stroke: #181818; stroke-width: 0.95; }}"
+    )
+    .ok();
+    writeln!(
+        svg,
+        "  .grid {{ stroke: #e0e0e0; stroke-width: 0.9; stroke-dasharray: 2 3; }}"
+    )
+    .ok();
+    writeln!(
+        svg,
+        "  .zero {{ stroke: #3a3a3a; stroke-opacity: 0.72; stroke-width: 1; stroke-dasharray: 4 3; }}"
+    )
+    .ok();
+    writeln!(
+        svg,
+        "  .tick {{ font: 400 11.5px {serif}; fill: #181818; }}"
+    )
+    .ok();
+    writeln!(
+        svg,
+        "  .label {{ font: 600 12.5px {serif}; fill: #111111; }}"
+    )
+    .ok();
+    writeln!(
+        svg,
+        "  .legend {{ font: 400 11.5px {serif}; fill: #111111; }}"
+    )
+    .ok();
+    writeln!(
+        svg,
+        "  .legend-strong {{ font: 600 11.5px {serif}; fill: #111111; }}"
+    )
+    .ok();
+    svg.push_str("</style></defs>\n");
+}
+
 pub fn render_svg(
     report: &FitReport,
     config: &FitConfig,
@@ -149,28 +239,28 @@ pub fn render_svg(
     };
 
     let width = 860.0_f64;
-    let height = 580.0_f64;
+    let height = 588.0_f64;
     let left = 78.0_f64;
-    let right = 34.0_f64;
+    let right = 28.0_f64;
     let plot_w = width - left - right;
 
-    let top_y0 = 64.0_f64;
-    let top_h = 286.0_f64;
+    let top_y0 = 82.0_f64;
+    let top_h = 280.0_f64;
     let top_y1 = top_y0 + top_h;
 
-    let res_y0 = 382.0_f64;
-    let res_h = 132.0_f64;
+    let res_y0 = 394.0_f64;
+    let res_h = 128.0_f64;
     let res_y1 = res_y0 + res_h;
 
     let max_x_linear = (report.max_conc * 1.05).max(report.min_pos_conc * 1.1);
     let log_min = (report.min_pos_conc * 0.45).max(1e-12);
     let log_max = (report.max_conc * 1.2).max(log_min * 10.0);
     let break_lane_w = if options.log_x && report.has_zero_point {
-        54.0
+        52.0
     } else {
         0.0
     };
-    let x_zero_px = left + 22.0;
+    let x_zero_px = left + 20.0;
     let x_pos_start = left + break_lane_w;
     let x_pos_w = plot_w - break_lane_w;
 
@@ -230,22 +320,7 @@ pub fn render_svg(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {width} {height}\" width=\"{width}\" height=\"{height}\" role=\"img\" aria-label=\"Saturation-Binding Isotherm and Residuals\">"
     )
     .ok();
-    writeln!(
-        svg,
-        "<style>\
-         .bg{{fill:#ffffff;}}\
-         .panel{{fill:#f8fafc;stroke:#cbd5e1;stroke-width:1;}}\
-         .grid{{stroke:#e2e8f0;stroke-width:1;}}\
-         .axis{{stroke:#64748b;stroke-width:1.2;}}\
-         .zero-line{{stroke:#94a3b8;stroke-width:1;stroke-dasharray:4 4;}}\
-         .title{{font:600 15px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;fill:#0f172a;}}\
-         .subtitle{{font:400 11.5px 'SFMono-Regular',Menlo,Consolas,monospace;fill:#475569;}}\
-         .tick{{font:400 11px 'SFMono-Regular',Menlo,Consolas,monospace;fill:#475569;}}\
-         .label{{font:600 12px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;fill:#1e293b;}}\
-         .legend{{font:500 11px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;fill:#1e293b;}}\
-         </style>"
-    )
-    .ok();
+    write_svg_styles(&mut svg);
 
     writeln!(
         svg,
@@ -253,47 +328,35 @@ pub fn render_svg(
     )
     .ok();
 
-    let title_text = options.title.clone().unwrap_or_else(|| {
+    let title = options.title.clone().unwrap_or_else(|| {
         format!(
-            "Saturation-Binding Isotherm ([P]_t = {} {})",
+            "Saturation-Binding Depletion Fit ([P]_t = {} {})",
             format_significant(report.protein_conc, 4),
             report.unit
         )
     });
-    let subtitle_text = format!(
-        "Quad+Hill: Kd = {} {} | n = {:.2} | R_max = {:.3} | R2 = {:.4} | {}",
+    let subtitle = format!(
+        "K_d(Q+H) = {} {} | n_corr = {:.2} | Simple Hill n = {:.2} | {} | schema v{SCHEMA_VERSION}",
         format_significant(report.quad_hill.kd.value, 3),
         report.unit,
         report.quad_hill.hill_n.value,
-        report.quad_hill.dmax.value,
-        report.quad_hill.r_squared,
-        report.diagnostic.badge
+        report.simple_hill.hill_n.value,
+        report.diagnostic.badge,
     );
-
     writeln!(
         svg,
-        "<text class=\"title\" x=\"{left}\" y=\"26\">{}</text>",
-        escape_xml(&title_text)
+        "<text class=\"title\" x=\"{left:.2}\" y=\"22\">{}</text>",
+        escape_xml(&title)
     )
     .ok();
     writeln!(
         svg,
-        "<text class=\"subtitle\" x=\"{left}\" y=\"44\">{}</text>",
-        escape_xml(&subtitle_text)
-    )
-    .ok();
-
-    writeln!(
-        svg,
-        "<rect class=\"panel\" x=\"{left}\" y=\"{top_y0}\" width=\"{plot_w}\" height=\"{top_h}\" rx=\"4\"/>"
-    )
-    .ok();
-    writeln!(
-        svg,
-        "<rect class=\"panel\" x=\"{left}\" y=\"{res_y0}\" width=\"{plot_w}\" height=\"{res_h}\" rx=\"4\"/>"
+        "<text class=\"subtitle\" x=\"{left:.2}\" y=\"40\">{}</text>",
+        escape_xml(&subtitle)
     )
     .ok();
 
+    // Horizontal dotted gridlines only + outward left Y ticks
     for yt in nice_ticks(y_min, y_max, 5) {
         let py = map_top_y(yt);
         writeln!(
@@ -304,17 +367,23 @@ pub fn render_svg(
         .ok();
         writeln!(
             svg,
+            "<line class=\"tickmark\" x1=\"{:.2}\" y1=\"{py:.2}\" x2=\"{left}\" y2=\"{py:.2}\"/>",
+            left - 4.0
+        )
+        .ok();
+        writeln!(
+            svg,
             "<text class=\"tick\" x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"end\">{}</text>",
             left - 8.0,
             py + 4.0,
-            escape_xml(&format_tick(yt))
+            format_tick(yt)
         )
         .ok();
     }
 
     for yt in [-res_bound * 0.75, 0.0, res_bound * 0.75] {
         let py = map_res_y(yt);
-        let cls = if yt == 0.0 { "zero-line" } else { "grid" };
+        let cls = if yt == 0.0 { "zero" } else { "grid" };
         writeln!(
             svg,
             "<line class=\"{cls}\" x1=\"{left}\" y1=\"{py:.2}\" x2=\"{:.2}\" y2=\"{py:.2}\"/>",
@@ -323,110 +392,108 @@ pub fn render_svg(
         .ok();
         writeln!(
             svg,
+            "<line class=\"tickmark\" x1=\"{:.2}\" y1=\"{py:.2}\" x2=\"{left}\" y2=\"{py:.2}\"/>",
+            left - 4.0
+        )
+        .ok();
+        writeln!(
+            svg,
             "<text class=\"tick\" x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"end\">{}</text>",
             left - 8.0,
             py + 4.0,
-            escape_xml(&format_tick(yt))
+            format_tick(yt)
         )
         .ok();
     }
 
-    if options.log_x {
-        if report.has_zero_point {
-            writeln!(
-                svg,
-                "<line class=\"grid\" x1=\"{x_zero_px:.2}\" y1=\"{top_y0}\" x2=\"{x_zero_px:.2}\" y2=\"{top_y1}\"/>"
-            )
-            .ok();
-            writeln!(
-                svg,
-                "<line class=\"grid\" x1=\"{x_zero_px:.2}\" y1=\"{res_y0}\" x2=\"{x_zero_px:.2}\" y2=\"{res_y1}\"/>"
-            )
-            .ok();
-            writeln!(
-                svg,
-                "<text class=\"tick\" x=\"{x_zero_px:.2}\" y=\"{:.2}\" text-anchor=\"middle\">0</text>",
-                res_y1 + 18.0
-            )
-            .ok();
-            let brk = x_pos_start - 8.0;
-            writeln!(
-                svg,
-                "<text class=\"tick\" x=\"{brk:.2}\" y=\"{:.2}\" text-anchor=\"middle\">//</text>",
-                res_y1 + 18.0
-            )
-            .ok();
-        }
-        for xt in log_ticks(log_min, log_max) {
-            let px = map_x(xt);
-            writeln!(
-                svg,
-                "<line class=\"grid\" x1=\"{px:.2}\" y1=\"{top_y0}\" x2=\"{px:.2}\" y2=\"{top_y1}\"/>"
-            )
-            .ok();
-            writeln!(
-                svg,
-                "<line class=\"grid\" x1=\"{px:.2}\" y1=\"{res_y0}\" x2=\"{px:.2}\" y2=\"{res_y1}\"/>"
-            )
-            .ok();
-            writeln!(
-                svg,
-                "<text class=\"tick\" x=\"{px:.2}\" y=\"{:.2}\" text-anchor=\"middle\">{}</text>",
-                res_y1 + 18.0,
-                escape_xml(&format_tick(xt))
-            )
-            .ok();
-        }
-    } else {
-        for xt in nice_ticks(0.0, max_x_linear, 6) {
-            let px = map_x(xt);
-            writeln!(
-                svg,
-                "<line class=\"grid\" x1=\"{px:.2}\" y1=\"{top_y0}\" x2=\"{px:.2}\" y2=\"{top_y1}\"/>"
-            )
-            .ok();
-            writeln!(
-                svg,
-                "<line class=\"grid\" x1=\"{px:.2}\" y1=\"{res_y0}\" x2=\"{px:.2}\" y2=\"{res_y1}\"/>"
-            )
-            .ok();
-            writeln!(
-                svg,
-                "<text class=\"tick\" x=\"{px:.2}\" y=\"{:.2}\" text-anchor=\"middle\">{}</text>",
-                res_y1 + 18.0,
-                escape_xml(&format_tick(xt))
-            )
-            .ok();
-        }
-    }
-
-    let dmax_y = map_top_y(report.quad_hill.dmax.value / y_scale);
+    // L-frame spines (left + bottom only)
     writeln!(
         svg,
-        "<line stroke=\"#0f766e\" stroke-opacity=\"0.35\" stroke-width=\"1\" stroke-dasharray=\"3 4\" x1=\"{left}\" y1=\"{dmax_y:.2}\" x2=\"{:.2}\" y2=\"{dmax_y:.2}\"/>",
+        "<line class=\"spine\" x1=\"{left}\" y1=\"{top_y0}\" x2=\"{left}\" y2=\"{top_y1}\"/>"
+    )
+    .ok();
+    writeln!(
+        svg,
+        "<line class=\"spine\" x1=\"{left}\" y1=\"{top_y1}\" x2=\"{:.2}\" y2=\"{top_y1}\"/>",
+        left + plot_w
+    )
+    .ok();
+    writeln!(
+        svg,
+        "<line class=\"spine\" x1=\"{left}\" y1=\"{res_y0}\" x2=\"{left}\" y2=\"{res_y1}\"/>"
+    )
+    .ok();
+    writeln!(
+        svg,
+        "<line class=\"spine\" x1=\"{left}\" y1=\"{res_y1}\" x2=\"{:.2}\" y2=\"{res_y1}\"/>",
         left + plot_w
     )
     .ok();
 
-    let build_path = |extract: fn(&CurvePoint) -> f64| -> String {
-        let mut d = String::new();
-        for (i, cp) in curve_pts.iter().enumerate() {
-            let px = map_x(cp.ligand_total);
-            let py = map_top_y(extract(cp) / y_scale);
-            if i == 0 {
-                let _ = write!(d, "M{px:.2},{py:.2}");
-            } else {
-                let _ = write!(d, " L{px:.2},{py:.2}");
-            }
+    if options.log_x {
+        if report.has_zero_point {
+            write_x_tick(&mut svg, x_zero_px, top_y1, res_y1, "0");
+            let bx = x_pos_start - 10.0;
+            writeln!(
+                svg,
+                "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"10\" height=\"4\" fill=\"#ffffff\"/>",
+                bx - 5.0,
+                res_y1 - 2.0
+            )
+            .ok();
+            writeln!(
+                svg,
+                "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"10\" height=\"4\" fill=\"#ffffff\"/>",
+                bx - 5.0,
+                top_y1 - 2.0
+            )
+            .ok();
+            writeln!(
+                svg,
+                "<text class=\"tick\" x=\"{bx:.2}\" y=\"{:.2}\" text-anchor=\"middle\">//</text>",
+                res_y1 + 17.0
+            )
+            .ok();
         }
-        d
+        for xt in log_ticks(log_min, log_max) {
+            write_x_tick(&mut svg, map_x(xt), top_y1, res_y1, &format_tick(xt));
+        }
+    } else {
+        for xt in nice_ticks(0.0, max_x_linear, 6) {
+            write_x_tick(&mut svg, map_x(xt), top_y1, res_y1, &format_tick(xt));
+        }
+    }
+
+    // Asymptote line
+    let dmax_ref = if options.normalized {
+        1.0
+    } else {
+        report.quad_hill.dmax.value
+    };
+    let dmax_y = map_top_y(dmax_ref);
+    writeln!(
+        svg,
+        "<line x1=\"{left}\" y1=\"{dmax_y:.2}\" x2=\"{:.2}\" y2=\"{dmax_y:.2}\" stroke=\"#58a474\" stroke-opacity=\"0.35\" stroke-width=\"0.9\" stroke-dasharray=\"4 4\"/>",
+        left + plot_w
+    )
+    .ok();
+
+    let build_path = |extractor: fn(&CurvePoint) -> f64| -> String {
+        let mut path = String::with_capacity(curve_pts.len() * 16);
+        for (idx, cp) in curve_pts.iter().enumerate() {
+            let cmd = if idx == 0 { "M" } else { "L" };
+            let px = map_x(cp.ligand_total);
+            let py = map_top_y(extractor(cp) / y_scale);
+            write!(path, "{cmd}{px:.2},{py:.2} ").ok();
+        }
+        path
     };
 
     if options.show_hill {
         let d = build_path(|cp| cp.simple_hill);
         writeln!(
             svg,
-            "<path d=\"{d}\" fill=\"none\" stroke=\"#d97706\" stroke-width=\"2\" stroke-dasharray=\"6 4\"/>"
+            "<path d=\"{d}\" fill=\"none\" stroke=\"#9e3b42\" stroke-opacity=\"0.88\" stroke-width=\"1.6\" stroke-dasharray=\"6 4\"/>"
         )
         .ok();
     }
@@ -434,7 +501,7 @@ pub fn render_svg(
         let d = build_path(|cp| cp.williamson_quad);
         writeln!(
             svg,
-            "<path d=\"{d}\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\" stroke-dasharray=\"3 3\"/>"
+            "<path d=\"{d}\" fill=\"none\" stroke=\"#203828\" stroke-opacity=\"0.82\" stroke-width=\"1.7\" stroke-dasharray=\"2.2 3\"/>"
         )
         .ok();
     }
@@ -442,7 +509,7 @@ pub fn render_svg(
         let d = build_path(|cp| cp.quad_hill);
         writeln!(
             svg,
-            "<path d=\"{d}\" fill=\"none\" stroke=\"#0f766e\" stroke-width=\"2.6\"/>"
+            "<path d=\"{d}\" fill=\"none\" stroke=\"#58a474\" stroke-width=\"2.35\"/>"
         )
         .ok();
     }
@@ -456,7 +523,7 @@ pub fn render_svg(
             let py = map_res_y(report.simple_hill.points[i].residual / y_scale);
             writeln!(
                 svg,
-                "<circle cx=\"{px:.2}\" cy=\"{py:.2}\" r=\"3\" fill=\"#d97706\" fill-opacity=\"0.8\"/>"
+                "<circle cx=\"{px:.2}\" cy=\"{py:.2}\" r=\"2.5\" fill=\"#9e3b42\" fill-opacity=\"0.72\"/>"
             )
             .ok();
         }
@@ -464,9 +531,9 @@ pub fn render_svg(
             let py = map_res_y(report.williamson_quad.points[i].residual / y_scale);
             writeln!(
                 svg,
-                "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"5.5\" height=\"5.5\" fill=\"#2563eb\" fill-opacity=\"0.85\"/>",
-                px - 2.75,
-                py - 2.75
+                "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"4.6\" height=\"4.6\" fill=\"#203828\" fill-opacity=\"0.70\"/>",
+                px - 2.3,
+                py - 2.3
             )
             .ok();
         }
@@ -474,12 +541,12 @@ pub fn render_svg(
             let py = map_res_y(report.quad_hill.points[i].residual / y_scale);
             writeln!(
                 svg,
-                "<line x1=\"{px:.2}\" y1=\"{zero_res_y:.2}\" x2=\"{px:.2}\" y2=\"{py:.2}\" stroke=\"#0f766e\" stroke-width=\"1.4\"/>"
+                "<line x1=\"{px:.2}\" y1=\"{zero_res_y:.2}\" x2=\"{px:.2}\" y2=\"{py:.2}\" stroke=\"#58a474\" stroke-opacity=\"0.8\" stroke-width=\"1.25\"/>"
             )
             .ok();
             writeln!(
                 svg,
-                "<circle cx=\"{px:.2}\" cy=\"{py:.2}\" r=\"3.8\" fill=\"#0f766e\" stroke=\"#ffffff\" stroke-width=\"1\"/>"
+                "<circle cx=\"{px:.2}\" cy=\"{py:.2}\" r=\"3.6\" fill=\"#88fcb0\" stroke=\"#181818\" stroke-width=\"1.0\"/>"
             )
             .ok();
         }
@@ -487,59 +554,50 @@ pub fn render_svg(
         let obs_y = map_top_y(report.quad_hill.points[i].delta_obs / y_scale);
         writeln!(
             svg,
-            "<circle cx=\"{px:.2}\" cy=\"{obs_y:.2}\" r=\"4.5\" fill=\"#0f172a\" stroke=\"#ffffff\" stroke-width=\"1.5\"/>"
+            "<circle cx=\"{px:.2}\" cy=\"{obs_y:.2}\" r=\"4.6\" fill=\"#88fcb0\" stroke=\"#181818\" stroke-width=\"1.15\"/>"
         )
         .ok();
     }
 
-    let leg_x = left + plot_w - 220.0;
-    let leg_y = top_y1 - 92.0;
+    // Frameless top legend above top_y0
+    let lx = left + 4.0;
+    let ly = 64.0;
     writeln!(
         svg,
-        "<rect x=\"{leg_x:.2}\" y=\"{leg_y:.2}\" width=\"208\" height=\"80\" rx=\"4\" fill=\"#ffffff\" fill-opacity=\"0.92\" stroke=\"#cbd5e1\"/>"
+        "<circle cx=\"{lx:.2}\" cy=\"{:.2}\" r=\"4.2\" fill=\"#88fcb0\" stroke=\"#181818\" stroke-width=\"1.05\"/><text class=\"legend-strong\" x=\"{:.2}\" y=\"{ly:.2}\">Observed</text>",
+        ly - 4.0,
+        lx + 10.0
     )
     .ok();
     writeln!(
         svg,
-        "<circle cx=\"{:.2}\" cy=\"{:.2}\" r=\"4\" fill=\"#0f172a\"/><text class=\"legend\" x=\"{:.2}\" y=\"{:.2}\">Observed Data</text>",
-        leg_x + 18.0,
-        leg_y + 18.0,
-        leg_x + 34.0,
-        leg_y + 22.0
-    )
-    .ok();
-    writeln!(
-        svg,
-        "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"#0f766e\" stroke-width=\"2.6\"/><text class=\"legend\" x=\"{:.2}\" y=\"{:.2}\">Quad + Hill (n = {:.2})</text>",
-        leg_x + 10.0,
-        leg_y + 36.0,
-        leg_x + 26.0,
-        leg_y + 36.0,
-        leg_x + 34.0,
-        leg_y + 40.0,
+        "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"#58a474\" stroke-width=\"2.35\"/><text class=\"legend\" x=\"{:.2}\" y=\"{ly:.2}\">Quad+Hill (n_corr = {:.2})</text>",
+        lx + 90.0,
+        ly - 4.0,
+        lx + 110.0,
+        ly - 4.0,
+        lx + 116.0,
         report.quad_hill.hill_n.value
     )
     .ok();
     writeln!(
         svg,
-        "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"#2563eb\" stroke-width=\"2\" stroke-dasharray=\"3 3\"/><text class=\"legend\" x=\"{:.2}\" y=\"{:.2}\">1:1 Quad (n = 1)</text>",
-        leg_x + 10.0,
-        leg_y + 53.0,
-        leg_x + 26.0,
-        leg_y + 53.0,
-        leg_x + 34.0,
-        leg_y + 57.0
+        "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"#203828\" stroke-width=\"1.7\" stroke-dasharray=\"2.2 3\"/><text class=\"legend\" x=\"{:.2}\" y=\"{ly:.2}\">1:1 Quad (n = 1)</text>",
+        lx + 292.0,
+        ly - 4.0,
+        lx + 312.0,
+        ly - 4.0,
+        lx + 318.0
     )
     .ok();
     writeln!(
         svg,
-        "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"#d97706\" stroke-width=\"2\" stroke-dasharray=\"6 4\"/><text class=\"legend\" x=\"{:.2}\" y=\"{:.2}\">Simple Hill (n = {:.2})</text>",
-        leg_x + 10.0,
-        leg_y + 70.0,
-        leg_x + 26.0,
-        leg_y + 70.0,
-        leg_x + 34.0,
-        leg_y + 74.0,
+        "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"#9e3b42\" stroke-width=\"1.6\" stroke-dasharray=\"6 4\"/><text class=\"legend\" x=\"{:.2}\" y=\"{ly:.2}\">Simple Hill (n = {:.2})</text>",
+        lx + 440.0,
+        ly - 4.0,
+        lx + 460.0,
+        ly - 4.0,
+        lx + 466.0,
         report.simple_hill.hill_n.value
     )
     .ok();
@@ -571,14 +629,14 @@ pub fn render_svg(
     .ok();
     writeln!(
         svg,
-        "<text class=\"label\" transform=\"translate(22 {:.2}) rotate(-90)\" text-anchor=\"middle\">{}</text>",
+        "<text class=\"label\" transform=\"translate(21 {:.2}) rotate(-90)\" text-anchor=\"middle\">{}</text>",
         top_y0 + top_h * 0.5,
         escape_xml(y_axis_label)
     )
     .ok();
     writeln!(
         svg,
-        "<text class=\"label\" transform=\"translate(22 {:.2}) rotate(-90)\" text-anchor=\"middle\">{res_axis_label}</text>",
+        "<text class=\"label\" transform=\"translate(21 {:.2}) rotate(-90)\" text-anchor=\"middle\">{res_axis_label}</text>",
         res_y0 + res_h * 0.5
     )
     .ok();
@@ -588,7 +646,7 @@ pub fn render_svg(
 }
 
 /// Publication-grade single or dual-curve SVG renderer with synchronized residuals
-/// and optional `R / R_max` normalization.
+/// and optional `R / R_max` normalization in TerraBind-Mint style.
 pub fn render_comparison_svg(
     comparison: &ComparisonReport,
     config: &FitConfig,
@@ -617,28 +675,28 @@ pub fn render_comparison_svg(
     let sampled = sample_comparison_curves(comparison, config)?;
 
     let width = 880.0_f64;
-    let height = 604.0_f64;
+    let height = 608.0_f64;
     let left = 78.0_f64;
-    let right = 34.0_f64;
+    let right = 28.0_f64;
     let plot_w = width - left - right;
 
-    let top_y0 = 70.0_f64;
-    let top_h = 294.0_f64;
+    let top_y0 = 96.0_f64;
+    let top_h = 278.0_f64;
     let top_y1 = top_y0 + top_h;
 
-    let res_y0 = 398.0_f64;
-    let res_h = 138.0_f64;
+    let res_y0 = 406.0_f64;
+    let res_h = 132.0_f64;
     let res_y1 = res_y0 + res_h;
 
     let max_x_linear = (sampled.max_conc * 1.05).max(sampled.min_pos_conc * 1.1);
     let log_min = (sampled.min_pos_conc * 0.45).max(1e-12);
     let log_max = (sampled.max_conc * 1.2).max(log_min * 10.0);
     let break_lane_w = if options.log_x && sampled.has_zero_point {
-        54.0
+        52.0
     } else {
         0.0
     };
-    let x_zero_px = left + 22.0;
+    let x_zero_px = left + 20.0;
     let x_pos_start = left + break_lane_w;
     let x_pos_w = plot_w - break_lane_w;
 
@@ -703,28 +761,25 @@ pub fn render_comparison_svg(
     let map_res_y =
         |r: f64| -> f64 { res_y1 - ((r + res_bound) / (2.0 * res_bound)).clamp(0.0, 1.0) * res_h };
 
-    // Palette: Curve #1 Teal, Curve #2 Coral
-    let curve_colors = ["#0f766e", "#d9480f"];
-    let curve_secondary = ["#0d9488", "#ea580c"];
-
     let c1 = &comparison.curves[0];
     let c2 = &comparison.curves[1];
 
     let title_text = options.title.clone().unwrap_or_else(|| {
         format!(
             "Saturation-Binding Comparison: #1 {} vs #2 {}",
-            c1.label, c2.label
+            truncate_chars(&c1.label, 28),
+            truncate_chars(&c2.label, 28)
         )
     });
 
     let subtitle_text = if let Some(metrics) = &comparison.comparison {
         let ratio_str = if metrics.same_unit {
-            format!("Kd(#2/#1) = {:.2}x", metrics.kd_ratio_2_over_1)
+            format!("K_d(#2/#1) = {:.2}x", metrics.kd_ratio_2_over_1)
         } else {
             format!("Units differ ({} vs {})", metrics.unit_1, metrics.unit_2)
         };
         format!(
-            "#1 Kd = {} {} (n={:.2}) | #2 Kd = {} {} (n={:.2}) | {} | dn = {:+.2}",
+            "#1 K_d = {} {} (n_corr = {:.2}) | #2 K_d = {} {} (n_corr = {:.2}) | {} | dn = {:+.2}",
             format_significant(c1.report.quad_hill.kd.value, 3),
             c1.report.unit,
             c1.report.quad_hill.hill_n.value,
@@ -735,30 +790,19 @@ pub fn render_comparison_svg(
             metrics.delta_hill_n
         )
     } else {
-        format!("Schema v{SCHEMA_VERSION}")
+        format!(
+            "#1 {} | #2 {}",
+            c1.report.diagnostic.badge, c2.report.diagnostic.badge
+        )
     };
 
     let mut svg = String::with_capacity(24_576);
     writeln!(
         svg,
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {width} {height}\" width=\"{width}\" height=\"{height}\" role=\"img\" aria-label=\"Saturation-Binding Multi-Curve Isotherm Comparison and Residuals\">"
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {width} {height}\" width=\"{width}\" height=\"{height}\" role=\"img\" aria-label=\"Saturation-Binding Multi-Curve Comparison\">"
     )
     .ok();
-    writeln!(
-        svg,
-        "<style>\
-         .bg{{fill:#ffffff;}}\
-         .panel{{fill:#f8fafc;stroke:#cbd5e1;stroke-width:1;}}\
-         .grid{{stroke:#e2e8f0;stroke-width:1;}}\
-         .zero-line{{stroke:#94a3b8;stroke-width:1;stroke-dasharray:4 4;}}\
-         .title{{font:600 15px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;fill:#0f172a;}}\
-         .subtitle{{font:400 11px 'SFMono-Regular',Menlo,Consolas,monospace;fill:#475569;}}\
-         .tick{{font:400 11px 'SFMono-Regular',Menlo,Consolas,monospace;fill:#475569;}}\
-         .label{{font:600 12px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;fill:#1e293b;}}\
-         .legend{{font:500 10.5px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;fill:#1e293b;}}\
-         </style>"
-    )
-    .ok();
+    write_svg_styles(&mut svg);
 
     writeln!(
         svg,
@@ -767,28 +811,18 @@ pub fn render_comparison_svg(
     .ok();
     writeln!(
         svg,
-        "<text class=\"title\" x=\"{left}\" y=\"26\">{}</text>",
+        "<text class=\"title\" x=\"{left:.2}\" y=\"22\">{}</text>",
         escape_xml(&title_text)
     )
     .ok();
     writeln!(
         svg,
-        "<text class=\"subtitle\" x=\"{left}\" y=\"46\">{}</text>",
+        "<text class=\"subtitle\" x=\"{left:.2}\" y=\"40\">{}</text>",
         escape_xml(&subtitle_text)
     )
     .ok();
 
-    writeln!(
-        svg,
-        "<rect class=\"panel\" x=\"{left}\" y=\"{top_y0}\" width=\"{plot_w}\" height=\"{top_h}\" rx=\"4\"/>"
-    )
-    .ok();
-    writeln!(
-        svg,
-        "<rect class=\"panel\" x=\"{left}\" y=\"{res_y0}\" width=\"{plot_w}\" height=\"{res_h}\" rx=\"4\"/>"
-    )
-    .ok();
-
+    // Horizontal dotted gridlines + outward left Y ticks
     for yt in nice_ticks(y_min, y_max, 5) {
         let py = map_top_y(yt);
         writeln!(
@@ -799,17 +833,23 @@ pub fn render_comparison_svg(
         .ok();
         writeln!(
             svg,
+            "<line class=\"tickmark\" x1=\"{:.2}\" y1=\"{py:.2}\" x2=\"{left}\" y2=\"{py:.2}\"/>",
+            left - 4.0
+        )
+        .ok();
+        writeln!(
+            svg,
             "<text class=\"tick\" x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"end\">{}</text>",
             left - 8.0,
             py + 4.0,
-            escape_xml(&format_tick(yt))
+            format_tick(yt)
         )
         .ok();
     }
 
     for yt in [-res_bound * 0.75, 0.0, res_bound * 0.75] {
         let py = map_res_y(yt);
-        let cls = if yt == 0.0 { "zero-line" } else { "grid" };
+        let cls = if yt == 0.0 { "zero" } else { "grid" };
         writeln!(
             svg,
             "<line class=\"{cls}\" x1=\"{left}\" y1=\"{py:.2}\" x2=\"{:.2}\" y2=\"{py:.2}\"/>",
@@ -818,80 +858,75 @@ pub fn render_comparison_svg(
         .ok();
         writeln!(
             svg,
+            "<line class=\"tickmark\" x1=\"{:.2}\" y1=\"{py:.2}\" x2=\"{left}\" y2=\"{py:.2}\"/>",
+            left - 4.0
+        )
+        .ok();
+        writeln!(
+            svg,
             "<text class=\"tick\" x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"end\">{}</text>",
             left - 8.0,
             py + 4.0,
-            escape_xml(&format_tick(yt))
+            format_tick(yt)
         )
         .ok();
     }
 
+    // L-frame spines (left + bottom only)
+    writeln!(
+        svg,
+        "<line class=\"spine\" x1=\"{left}\" y1=\"{top_y0}\" x2=\"{left}\" y2=\"{top_y1}\"/>"
+    )
+    .ok();
+    writeln!(
+        svg,
+        "<line class=\"spine\" x1=\"{left}\" y1=\"{top_y1}\" x2=\"{:.2}\" y2=\"{top_y1}\"/>",
+        left + plot_w
+    )
+    .ok();
+    writeln!(
+        svg,
+        "<line class=\"spine\" x1=\"{left}\" y1=\"{res_y0}\" x2=\"{left}\" y2=\"{res_y1}\"/>"
+    )
+    .ok();
+    writeln!(
+        svg,
+        "<line class=\"spine\" x1=\"{left}\" y1=\"{res_y1}\" x2=\"{:.2}\" y2=\"{res_y1}\"/>",
+        left + plot_w
+    )
+    .ok();
+
     if options.log_x {
         if sampled.has_zero_point {
+            write_x_tick(&mut svg, x_zero_px, top_y1, res_y1, "0");
+            let bx = x_pos_start - 10.0;
             writeln!(
                 svg,
-                "<line class=\"grid\" x1=\"{x_zero_px:.2}\" y1=\"{top_y0}\" x2=\"{x_zero_px:.2}\" y2=\"{top_y1}\"/>"
+                "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"10\" height=\"4\" fill=\"#ffffff\"/>",
+                bx - 5.0,
+                res_y1 - 2.0
             )
             .ok();
             writeln!(
                 svg,
-                "<line class=\"grid\" x1=\"{x_zero_px:.2}\" y1=\"{res_y0}\" x2=\"{x_zero_px:.2}\" y2=\"{res_y1}\"/>"
+                "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"10\" height=\"4\" fill=\"#ffffff\"/>",
+                bx - 5.0,
+                top_y1 - 2.0
             )
             .ok();
             writeln!(
                 svg,
-                "<text class=\"tick\" x=\"{x_zero_px:.2}\" y=\"{:.2}\" text-anchor=\"middle\">0</text>",
-                res_y1 + 18.0
-            )
-            .ok();
-            let brk = x_pos_start - 8.0;
-            writeln!(
-                svg,
-                "<text class=\"tick\" x=\"{brk:.2}\" y=\"{:.2}\" text-anchor=\"middle\">//</text>",
-                res_y1 + 18.0
+                "<text class=\"tick\" x=\"{bx:.2}\" y=\"{:.2}\" text-anchor=\"middle\">//</text>",
+                res_y1 + 17.0
             )
             .ok();
         }
         for xt in log_ticks(log_min, log_max) {
-            let px = map_x(xt);
-            writeln!(
-                svg,
-                "<line class=\"grid\" x1=\"{px:.2}\" y1=\"{top_y0}\" x2=\"{px:.2}\" y2=\"{top_y1}\"/>"
-            )
-            .ok();
-            writeln!(
-                svg,
-                "<line class=\"grid\" x1=\"{px:.2}\" y1=\"{res_y0}\" x2=\"{px:.2}\" y2=\"{res_y1}\"/>"
-            )
-            .ok();
-            writeln!(
-                svg,
-                "<text class=\"tick\" x=\"{px:.2}\" y=\"{:.2}\" text-anchor=\"middle\">{}</text>",
-                res_y1 + 18.0,
-                escape_xml(&format_tick(xt))
-            )
-            .ok();
+            write_x_tick(&mut svg, map_x(xt), top_y1, res_y1, &format_tick(xt));
         }
     } else {
         for xt in nice_ticks(0.0, max_x_linear, 6) {
-            let px = map_x(xt);
-            writeln!(
-                svg,
-                "<line class=\"grid\" x1=\"{px:.2}\" y1=\"{top_y0}\" x2=\"{px:.2}\" y2=\"{top_y1}\"/>"
-            )
-            .ok();
-            writeln!(
-                svg,
-                "<line class=\"grid\" x1=\"{px:.2}\" y1=\"{res_y0}\" x2=\"{px:.2}\" y2=\"{res_y1}\"/>"
-            )
-            .ok();
-            writeln!(
-                svg,
-                "<text class=\"tick\" x=\"{px:.2}\" y=\"{:.2}\" text-anchor=\"middle\">{}</text>",
-                res_y1 + 18.0,
-                escape_xml(&format_tick(xt))
-            )
-            .ok();
+            write_x_tick(&mut svg, map_x(xt), top_y1, res_y1, &format_tick(xt));
         }
     }
 
@@ -899,7 +934,7 @@ pub fn render_comparison_svg(
         let sat_y = map_top_y(1.0);
         writeln!(
             svg,
-            "<line stroke=\"#64748b\" stroke-opacity=\"0.4\" stroke-width=\"1\" stroke-dasharray=\"3 4\" x1=\"{left}\" y1=\"{sat_y:.2}\" x2=\"{:.2}\" y2=\"{sat_y:.2}\"/>",
+            "<line x1=\"{left}\" y1=\"{sat_y:.2}\" x2=\"{:.2}\" y2=\"{sat_y:.2}\" stroke=\"#3a3a3a\" stroke-opacity=\"0.42\" stroke-width=\"0.9\" stroke-dasharray=\"4 4\"/>",
             left + plot_w
         )
         .ok();
@@ -907,35 +942,37 @@ pub fn render_comparison_svg(
 
     let zero_res_y = map_res_y(0.0);
 
-    for (c_idx, entry) in comparison.curves.iter().enumerate() {
+    for (idx_pos, entry) in comparison.curves.iter().enumerate() {
+        let r = &entry.report;
         let ys = scale_for(entry);
-        let primary = curve_colors[c_idx % curve_colors.len()];
-        let secondary = curve_secondary[c_idx % curve_secondary.len()];
-        let curve_pts: &[CurvePoint] = if options.log_x {
-            &sampled.curves[c_idx].samples.log_x
+        let curve_pts = if options.log_x {
+            &sampled.curves[idx_pos].samples.log_x
         } else {
-            &sampled.curves[c_idx].samples.linear
+            &sampled.curves[idx_pos].samples.linear
         };
 
-        let build_path = |extract: fn(&CurvePoint) -> f64| -> String {
-            let mut d = String::new();
-            for (i, cp) in curve_pts.iter().enumerate() {
+        let is_second = entry.index == 2;
+        let fill_color = if is_second { "#e5989b" } else { "#88fcb0" };
+        let stroke_qh = if is_second { "#9e3b42" } else { "#58a474" };
+        let stroke_quad = if is_second { "#6b1e24" } else { "#203828" };
+        let stroke_hill = if is_second { "#9e3b42" } else { "#4a4a4a" };
+
+        let build_path = |extractor: fn(&CurvePoint) -> f64| -> String {
+            let mut path = String::with_capacity(curve_pts.len() * 16);
+            for (idx, cp) in curve_pts.iter().enumerate() {
+                let cmd = if idx == 0 { "M" } else { "L" };
                 let px = map_x(cp.ligand_total);
-                let py = map_top_y(extract(cp) / ys);
-                if i == 0 {
-                    let _ = write!(d, "M{px:.2},{py:.2}");
-                } else {
-                    let _ = write!(d, " L{px:.2},{py:.2}");
-                }
+                let py = map_top_y(extractor(cp) / ys);
+                write!(path, "{cmd}{px:.2},{py:.2} ").ok();
             }
-            d
+            path
         };
 
         if options.show_hill {
             let d = build_path(|cp| cp.simple_hill);
             writeln!(
                 svg,
-                "<path d=\"{d}\" fill=\"none\" stroke=\"{secondary}\" stroke-opacity=\"0.7\" stroke-width=\"1.8\" stroke-dasharray=\"6 4\"/>"
+                "<path d=\"{d}\" fill=\"none\" stroke=\"{stroke_hill}\" stroke-opacity=\"0.72\" stroke-width=\"1.6\" stroke-dasharray=\"6 4\"/>"
             )
             .ok();
         }
@@ -943,7 +980,7 @@ pub fn render_comparison_svg(
             let d = build_path(|cp| cp.williamson_quad);
             writeln!(
                 svg,
-                "<path d=\"{d}\" fill=\"none\" stroke=\"{secondary}\" stroke-opacity=\"0.85\" stroke-width=\"1.9\" stroke-dasharray=\"2.5 3\"/>"
+                "<path d=\"{d}\" fill=\"none\" stroke=\"{stroke_quad}\" stroke-opacity=\"0.82\" stroke-width=\"1.7\" stroke-dasharray=\"2.2 3\"/>"
             )
             .ok();
         }
@@ -951,113 +988,120 @@ pub fn render_comparison_svg(
             let d = build_path(|cp| cp.quad_hill);
             writeln!(
                 svg,
-                "<path d=\"{d}\" fill=\"none\" stroke=\"{primary}\" stroke-width=\"2.6\"/>"
+                "<path d=\"{d}\" fill=\"none\" stroke=\"{stroke_qh}\" stroke-width=\"2.35\"/>"
             )
             .ok();
         }
 
-        let r = &entry.report;
-        let is_diamond = c_idx == 1;
-        for pt in &r.quad_hill.points {
-            let px = map_x(pt.ligand_total);
+        for i in 0..r.n_points {
+            let qh_pt = &r.quad_hill.points[i];
+            let q_pt = &r.williamson_quad.points[i];
+            let h_pt = &r.simple_hill.points[i];
+            let px = map_x(qh_pt.ligand_total);
+            let obs_y = map_top_y(qh_pt.delta_obs / ys);
+            let res_y = map_res_y(qh_pt.residual / ys);
 
-            if options.show_quad_hill {
-                let py = map_res_y(pt.residual / ys);
-                writeln!(
-                    svg,
-                    "<line x1=\"{px:.2}\" y1=\"{zero_res_y:.2}\" x2=\"{px:.2}\" y2=\"{py:.2}\" stroke=\"{primary}\" stroke-opacity=\"0.75\" stroke-width=\"1.3\"/>"
-                )
-                .ok();
-                if is_diamond {
+            if options.show_hill {
+                let py = map_res_y(h_pt.residual / ys);
+                if is_second {
                     writeln!(
                         svg,
-                        "<polygon points=\"{}\" fill=\"{primary}\" stroke=\"#ffffff\" stroke-width=\"1\"/>",
-                        diamond_points(px, py, 4.4)
+                        "<polygon points=\"{}\" fill=\"{stroke_hill}\" fill-opacity=\"0.62\"/>",
+                        diamond_points(px, py, 2.8)
                     )
                     .ok();
                 } else {
                     writeln!(
                         svg,
-                        "<circle cx=\"{px:.2}\" cy=\"{py:.2}\" r=\"3.6\" fill=\"{primary}\" stroke=\"#ffffff\" stroke-width=\"1\"/>"
+                        "<circle cx=\"{px:.2}\" cy=\"{py:.2}\" r=\"2.5\" fill=\"{stroke_hill}\" fill-opacity=\"0.68\"/>"
+                    )
+                    .ok();
+                }
+            }
+            if options.show_quad {
+                let py = map_res_y(q_pt.residual / ys);
+                writeln!(
+                    svg,
+                    "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"4.6\" height=\"4.6\" fill=\"{stroke_quad}\" fill-opacity=\"0.68\"/>",
+                    px - 2.3,
+                    py - 2.3
+                )
+                .ok();
+            }
+            if options.show_quad_hill {
+                writeln!(
+                    svg,
+                    "<line x1=\"{px:.2}\" y1=\"{zero_res_y:.2}\" x2=\"{px:.2}\" y2=\"{res_y:.2}\" stroke=\"{stroke_qh}\" stroke-opacity=\"0.78\" stroke-width=\"1.25\"/>"
+                )
+                .ok();
+                if is_second {
+                    writeln!(
+                        svg,
+                        "<polygon points=\"{}\" fill=\"{fill_color}\" stroke=\"#181818\" stroke-width=\"1.0\"/>",
+                        diamond_points(px, res_y, 4.4)
+                    )
+                    .ok();
+                } else {
+                    writeln!(
+                        svg,
+                        "<circle cx=\"{px:.2}\" cy=\"{res_y:.2}\" r=\"3.6\" fill=\"{fill_color}\" stroke=\"#181818\" stroke-width=\"1.0\"/>"
                     )
                     .ok();
                 }
             }
 
-            let obs_y = map_top_y(pt.delta_obs / ys);
-            if is_diamond {
+            if is_second {
                 writeln!(
                     svg,
-                    "<polygon points=\"{}\" fill=\"{primary}\" stroke=\"#ffffff\" stroke-width=\"1.4\"/>",
+                    "<polygon points=\"{}\" fill=\"{fill_color}\" stroke=\"#181818\" stroke-width=\"1.15\"/>",
                     diamond_points(px, obs_y, 5.4)
                 )
                 .ok();
             } else {
                 writeln!(
                     svg,
-                    "<circle cx=\"{px:.2}\" cy=\"{obs_y:.2}\" r=\"4.5\" fill=\"{primary}\" stroke=\"#ffffff\" stroke-width=\"1.4\"/>"
+                    "<circle cx=\"{px:.2}\" cy=\"{obs_y:.2}\" r=\"4.6\" fill=\"{fill_color}\" stroke=\"#181818\" stroke-width=\"1.15\"/>"
                 )
                 .ok();
             }
         }
     }
 
-    // Legend box (bottom right of top panel)
-    let leg_w = 278.0;
-    let leg_h = 84.0;
-    let leg_x = left + plot_w - leg_w - 10.0;
-    let leg_y = top_y1 - leg_h - 10.0;
+    // Frameless 2-row legend above top_y0 (no rectangle border)
+    let x1 = left + 8.0;
+    let x2 = left + (plot_w * 0.46).round();
     writeln!(
         svg,
-        "<rect x=\"{leg_x:.2}\" y=\"{leg_y:.2}\" width=\"{leg_w:.2}\" height=\"{leg_h:.2}\" rx=\"4\" fill=\"#ffffff\" fill-opacity=\"0.93\" stroke=\"#cbd5e1\"/>"
-    )
-    .ok();
-    writeln!(
-        svg,
-        "<circle cx=\"{:.2}\" cy=\"{:.2}\" r=\"4.2\" fill=\"{}\"/><text class=\"legend\" x=\"{:.2}\" y=\"{:.2}\">#1 {} (n={:.2})</text>",
-        leg_x + 16.0,
-        leg_y + 18.0,
-        curve_colors[0],
-        leg_x + 30.0,
-        leg_y + 22.0,
-        escape_xml(&c1.label),
+        "<circle cx=\"{x1:.2}\" cy=\"60\" r=\"4.4\" fill=\"#88fcb0\" stroke=\"#181818\" stroke-width=\"1.05\"/><text class=\"legend-strong\" x=\"{:.2}\" y=\"64\">#1 {} (n_corr = {:.2})</text>",
+        x1 + 11.0,
+        escape_xml(&truncate_chars(&c1.label, 30)),
         c1.report.quad_hill.hill_n.value
     )
     .ok();
     writeln!(
         svg,
-        "<polygon points=\"{}\" fill=\"{}\"/><text class=\"legend\" x=\"{:.2}\" y=\"{:.2}\">#2 {} (n={:.2})</text>",
-        diamond_points(leg_x + 16.0, leg_y + 38.0, 4.8),
-        curve_colors[1],
-        leg_x + 30.0,
-        leg_y + 42.0,
-        escape_xml(&c2.label),
+        "<polygon points=\"{}\" fill=\"#e5989b\" stroke=\"#181818\" stroke-width=\"1.05\"/><text class=\"legend-strong\" x=\"{:.2}\" y=\"64\">#2 {} (n_corr = {:.2})</text>",
+        diamond_points(x2, 60.0, 5.0),
+        x2 + 11.0,
+        escape_xml(&truncate_chars(&c2.label, 30)),
         c2.report.quad_hill.hill_n.value
     )
     .ok();
+
+    let mx = left + 2.0;
     writeln!(
         svg,
-        "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"#334155\" stroke-width=\"2.4\"/><text class=\"legend\" x=\"{:.2}\" y=\"{:.2}\">Quad+Hill</text>\
-         <line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"#334155\" stroke-width=\"1.8\" stroke-dasharray=\"2.5 3\"/><text class=\"legend\" x=\"{:.2}\" y=\"{:.2}\">Quad(1)</text>\
-         <line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"#334155\" stroke-width=\"1.8\" stroke-dasharray=\"6 4\"/><text class=\"legend\" x=\"{:.2}\" y=\"{:.2}\">Hill</text>",
-        leg_x + 10.0,
-        leg_y + 64.0,
-        leg_x + 28.0,
-        leg_y + 64.0,
-        leg_x + 33.0,
-        leg_y + 68.0,
-        leg_x + 100.0,
-        leg_y + 64.0,
-        leg_x + 118.0,
-        leg_y + 64.0,
-        leg_x + 123.0,
-        leg_y + 68.0,
-        leg_x + 184.0,
-        leg_y + 64.0,
-        leg_x + 202.0,
-        leg_y + 64.0,
-        leg_x + 207.0,
-        leg_y + 68.0
+        "<line x1=\"{mx:.2}\" y1=\"80\" x2=\"{:.2}\" y2=\"80\" stroke=\"#58a474\" stroke-width=\"2.35\"/><text class=\"legend\" x=\"{:.2}\" y=\"84\">Quad+Hill (exact)</text>\
+         <line x1=\"{:.2}\" y1=\"80\" x2=\"{:.2}\" y2=\"80\" stroke=\"#203828\" stroke-width=\"1.7\" stroke-dasharray=\"2.2 3\"/><text class=\"legend\" x=\"{:.2}\" y=\"84\">1:1 Quad (n = 1)</text>\
+         <line x1=\"{:.2}\" y1=\"80\" x2=\"{:.2}\" y2=\"80\" stroke=\"#4a4a4a\" stroke-width=\"1.6\" stroke-dasharray=\"6 4\"/><text class=\"legend\" x=\"{:.2}\" y=\"84\">Simple Hill</text>",
+        mx + 20.0,
+        mx + 26.0,
+        mx + 154.0,
+        mx + 174.0,
+        mx + 180.0,
+        mx + 300.0,
+        mx + 320.0,
+        mx + 326.0
     )
     .ok();
 
@@ -1093,14 +1137,14 @@ pub fn render_comparison_svg(
     .ok();
     writeln!(
         svg,
-        "<text class=\"label\" transform=\"translate(22 {:.2}) rotate(-90)\" text-anchor=\"middle\">{}</text>",
+        "<text class=\"label\" transform=\"translate(21 {:.2}) rotate(-90)\" text-anchor=\"middle\">{}</text>",
         top_y0 + top_h * 0.5,
         escape_xml(y_axis_label)
     )
     .ok();
     writeln!(
         svg,
-        "<text class=\"label\" transform=\"translate(22 {:.2}) rotate(-90)\" text-anchor=\"middle\">{res_axis_label}</text>",
+        "<text class=\"label\" transform=\"translate(21 {:.2}) rotate(-90)\" text-anchor=\"middle\">{res_axis_label}</text>",
         res_y0 + res_h * 0.5
     )
     .ok();
