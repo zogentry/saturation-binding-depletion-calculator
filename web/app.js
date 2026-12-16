@@ -85,8 +85,8 @@ const SIGNAL_READOUTS = {
     deltaMaxLabel: 'ΔR_max',
     unit: 'a.u.',
     inputLabel: 'Response R (a.u.)',
-    rawBtnLabel: 'Raw Signal',
-    normBtnLabel: 'Normalized R / R_max',
+    rawBtnLabel: 'Raw',
+    normBtnLabel: 'Norm. R/R_max',
     obsLabel: 'R_obs',
     predLabel: 'R_pred (Q+H)',
     yAxisRaw: 'Binding Response R (a.u.)',
@@ -100,8 +100,8 @@ const SIGNAL_READOUTS = {
     deltaMaxLabel: 'Δ(Δδ_max)',
     unit: 'ppm',
     inputLabel: 'Δδ (ppm)',
-    rawBtnLabel: 'Raw Δδ (ppm)',
-    normBtnLabel: 'Normalized Δδ / Δδ_max',
+    rawBtnLabel: 'Raw Δδ',
+    normBtnLabel: 'Norm. Δδ',
     obsLabel: 'Δδ_obs',
     predLabel: 'Δδ_pred (Q+H)',
     yAxisRaw: 'CSP Response Δδ (ppm)',
@@ -116,7 +116,7 @@ const SIGNAL_READOUTS = {
     unit: 'mP',
     inputLabel: 'ΔmP (mP)',
     rawBtnLabel: 'Raw ΔmP',
-    normBtnLabel: 'Normalized ΔmP / ΔmP_max',
+    normBtnLabel: 'Norm. ΔmP',
     obsLabel: 'ΔmP_obs',
     predLabel: 'ΔmP_pred (Q+H)',
     yAxisRaw: 'Polarization ΔmP (mP)',
@@ -131,7 +131,7 @@ const SIGNAL_READOUTS = {
     unit: '‰',
     inputLabel: 'ΔFnorm (‰)',
     rawBtnLabel: 'Raw ΔFnorm',
-    normBtnLabel: 'Normalized ΔFnorm / ΔFnorm_max',
+    normBtnLabel: 'Norm. ΔFnorm',
     obsLabel: 'ΔFnorm_obs',
     predLabel: 'ΔFnorm_pred (Q+H)',
     yAxisRaw: 'MST ΔFnorm (‰)',
@@ -146,7 +146,7 @@ const SIGNAL_READOUTS = {
     unit: 'RU',
     inputLabel: 'Response (RU)',
     rawBtnLabel: 'Raw RU',
-    normBtnLabel: 'Normalized R / R_max',
+    normBtnLabel: 'Norm. RU',
     obsLabel: 'RU_obs',
     predLabel: 'RU_pred (Q+H)',
     yAxisRaw: 'SPR / BLI Response (RU)',
@@ -161,7 +161,7 @@ const SIGNAL_READOUTS = {
     unit: 'RFU',
     inputLabel: 'Fluorescence (RFU)',
     rawBtnLabel: 'Raw RFU',
-    normBtnLabel: 'Normalized F / F_max',
+    normBtnLabel: 'Norm. RFU',
     obsLabel: 'RFU_obs',
     predLabel: 'RFU_pred (Q+H)',
     yAxisRaw: 'Fluorescence (RFU)',
@@ -367,7 +367,6 @@ async function boot() {
     themeToggle: document.getElementById('theme-toggle'),
     toggleEditorBtn: document.getElementById('toggle-editor-btn'),
     editorDrawer: document.getElementById('editor-drawer'),
-    openEditorInlineBtn: document.getElementById('open-editor-inline-btn'),
     toggleTablesBtn: document.getElementById('toggle-tables-btn'),
     tablesDrawer: document.getElementById('tables-drawer'),
     methodsToggle: document.getElementById('methods-toggle'),
@@ -505,11 +504,6 @@ async function boot() {
   els.toggleEditorBtn?.addEventListener('click', () => {
     const isHidden = els.editorDrawer.classList.contains('hidden');
     setDrawerOpen(els.editorDrawer, els.toggleEditorBtn, isHidden);
-  });
-
-  els.openEditorInlineBtn?.addEventListener('click', () => {
-    setDrawerOpen(els.editorDrawer, els.toggleEditorBtn, true);
-    els.editorDrawer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   });
 
   els.toggleTablesBtn?.addEventListener('click', () => {
@@ -684,6 +678,13 @@ async function boot() {
     });
   }
 
+  function fmtSigVal(value, digits = 3) {
+    if (value === null || value === undefined || !Number.isFinite(value)) return '—';
+    const abs = Math.abs(value);
+    if (abs >= 0.01 && abs < 1000) return value.toPrecision(digits);
+    return fmtSig(value, digits);
+  }
+
   function buildSlidePunchline(cmpReport) {
     const curves = cmpReport.curves;
     if (curves.length === 2) {
@@ -696,7 +697,7 @@ async function boot() {
         r1.diagnostic.badge.includes('Rescued') &&
         r2.diagnostic.severity === 'risk'
       ) {
-        return `#1 (${c1.label}) rescues to true 1:1 stoichiometry (K_d = ${fmtSig(r1.quad_hill.kd.value, 3)} ${r1.unit}, n_corr = ${r1.quad_hill.hill_n.value.toFixed(2)}); #2 remains steep (n_corr = ${r2.quad_hill.hill_n.value.toFixed(2)}).`;
+        return 'Depletion correction rescues #1 to 1:1 binding; #2 stays steep (aggregator).';
       }
       if (
         m &&
@@ -705,16 +706,16 @@ async function boot() {
         r1.diagnostic.severity === 'clean' &&
         r2.diagnostic.severity === 'clean'
       ) {
-        return `Exact mass balance recovers invariant 1:1 K_d across [P]_t (${fmtSig(r1.quad_hill.kd.value, 3)} vs ${fmtSig(r2.quad_hill.kd.value, 3)} ${r1.unit}), removing Simple Hill shift.`;
+        return 'Exact mass balance recovers an invariant 1:1 K_d across [P]_t.';
       }
       if (m && m.same_unit && m.kd_ratio_2_over_1 >= 2.0) {
-        return `#1 binds ${m.kd_ratio_2_over_1.toFixed(1)}× tighter than #2 (K_d = ${fmtSig(r1.quad_hill.kd.value, 3)} vs ${fmtSig(r2.quad_hill.kd.value, 3)} ${r1.unit}).`;
+        return `Depletion correction resolves a ${m.kd_ratio_2_over_1.toFixed(1)}× affinity gap between #1 and #2.`;
       }
-      return `#1 (${r1.diagnostic.badge}) vs #2 (${r2.diagnostic.badge}) resolved across exact 1:1 depletion & Hill models.`;
+      return `#1 (${r1.diagnostic.badge}) vs #2 (${r2.diagnostic.badge}).`;
     }
     const c1 = curves[0];
     const r1 = c1.report;
-    return `${c1.label}: ${r1.diagnostic.badge} — Quad+Hill K_d = ${fmtSig(r1.quad_hill.kd.value, 3)} ${r1.unit} (n_corr = ${r1.quad_hill.hill_n.value.toFixed(2)}).`;
+    return `${c1.label} — ${r1.diagnostic.badge}.`;
   }
 
   function renderSlideSummary(cmpReport) {
@@ -727,16 +728,13 @@ async function boot() {
     if (els.slideTakeaways) {
       els.slideTakeaways.innerHTML = '';
       for (const entry of curves) {
-        const r = entry.report;
-        const qh = r.quad_hill;
-        const h = r.simple_hill;
-        const diag = r.diagnostic;
+        const diag = entry.report.diagnostic;
         const li = document.createElement('li');
         li.className = 'takeaway-item';
         li.innerHTML = `
           <span class="takeaway-dash">—</span>
           <div class="takeaway-body">
-            <span><strong>#${entry.index} ${escapeHtml(entry.label)}</strong>: Simple <span class="nowrap">n = ${h.hill_n.value.toFixed(2)}</span> → <span class="nowrap">n_corr = ${qh.hill_n.value.toFixed(2)}</span> <span class="nowrap">([P]_t/K_d = ${qh.pt_over_kd.toFixed(2)}, ${r.max_depletion_pct.toFixed(0)}% dep.)</span></span>
+            <strong>#${entry.index} ${escapeHtml(entry.label)}</strong>
             <span class="diag-pill" data-severity="${diag.severity}">${escapeHtml(diag.badge)}</span>
           </div>
         `;
@@ -804,7 +802,7 @@ async function boot() {
         tr.appendChild(tdName);
 
         const tdDmax = document.createElement('td');
-        tdDmax.textContent = fmtEstimate(row.model.dmax, 3, 2);
+        tdDmax.textContent = fmtSigVal(row.model.dmax.value, 3);
         if (row.isHero) tdDmax.dataset.kpi = 'dmax';
         tr.appendChild(tdDmax);
 

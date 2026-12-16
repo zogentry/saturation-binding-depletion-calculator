@@ -7,9 +7,9 @@ const rootDir = fileURLToPath(new URL('../', import.meta.url));
 const distHtmlPath = path.join(rootDir, 'dist', 'index.html');
 const distFileUrl = pathToFileURL(distHtmlPath).href;
 
-const LIGHT_SLIDE_SCREENSHOT = '/tmp/satbind-v12-slide-light.png';
-const DARK_SLIDE_SCREENSHOT = '/tmp/satbind-v12-slide-dark-logx.png';
-const EXPANDED_SCREENSHOT = '/tmp/satbind-v12-expanded-editor.png';
+const LIGHT_SLIDE_SCREENSHOT = '/tmp/satbind-v121-slide-light.png';
+const DARK_SLIDE_SCREENSHOT = '/tmp/satbind-v121-slide-dark-logx.png';
+const EXPANDED_SCREENSHOT = '/tmp/satbind-v121-expanded-editor.png';
 
 async function loadPlaywright() {
   const customPath = process.env.PLAYWRIGHT_PATH;
@@ -80,7 +80,7 @@ async function main() {
     await page.waitForFunction(() => globalThis.__nmrAppReady === true, null, { timeout: 15000 });
     await page.waitForSelector('#plot-stage svg .nmr-data-point');
 
-    // 1. Verify collapsed progressive-disclosure initial state & golden-ratio TerraBind-Mint slide
+    // 1. Verify collapsed progressive-disclosure initial state & compact TerraBind-Mint slide
     const initialState = await page.evaluate(() => {
       const editorHidden = document.getElementById('editor-drawer').classList.contains('hidden');
       const tablesHidden = document.getElementById('tables-drawer').classList.contains('hidden');
@@ -123,6 +123,7 @@ async function main() {
       );
 
       const svgRect = document.querySelector('#plot-stage svg')?.getBoundingClientRect();
+      const controlsRect = document.querySelector('.plot-controls-strip')?.getBoundingClientRect();
       const slideFootnote = document.getElementById('slide-footnote')?.getBoundingClientRect();
 
       const h1Text = document.querySelector('h1')?.textContent?.trim() || '';
@@ -148,7 +149,10 @@ async function main() {
         spines,
         panelBoxes,
         svgBgFill,
+        svgWidthPx: svgRect ? Math.round(svgRect.width) : 0,
+        svgHeightPx: svgRect ? Math.round(svgRect.height) : 0,
         svgBottomPx: svgRect ? Math.round(svgRect.bottom) : 0,
+        controlsHeightPx: controlsRect ? Math.round(controlsRect.height) : 0,
         footnoteBottomPx: slideFootnote ? Math.round(slideFootnote.bottom) : 0,
         h1Text,
         ghHref,
@@ -172,8 +176,8 @@ async function main() {
 
     assert.equal(initialState.h1Text, 'Saturation-Binding Assay Ligand-Depletion Calculator');
     assert.equal(initialState.ghHref, 'https://github.com/zogentry/saturation-binding-depletion-calculator');
-    assert.ok(initialState.punchline.includes('rescues to true 1:1 stoichiometry'), `Unexpected punchline: ${initialState.punchline}`);
-    assert.equal(initialState.takeawayCount, 2, 'Expected 2 concise em-dash takeaway bullets');
+    assert.ok(initialState.punchline.includes('rescues #1 to 1:1 binding'), `Unexpected punchline: ${initialState.punchline}`);
+    assert.equal(initialState.takeawayCount, 2, 'Expected 2 concise single-line takeaway rows');
     assert.equal(initialState.diagPills[0].severity, 'clean');
     assert.ok(initialState.diagPills[0].text.includes('True 1:1 Hit — Rescued'));
     assert.equal(initialState.diagPills[1].severity, 'risk');
@@ -190,6 +194,9 @@ async function main() {
     assert.equal(initialState.spines, 4, 'Expected 4 L-frame spines (2 left + 2 bottom)');
     assert.equal(initialState.panelBoxes, 0, 'Frameless slide plots must have 0 grey panel boxes');
     assert.equal(initialState.svgBgFill, 'rgb(255, 255, 255)', 'Light mode SVG canvas must be crisp white');
+    assert.ok(initialState.svgWidthPx <= 600, `Expected compact plot width <= 600px, got ${initialState.svgWidthPx}`);
+    assert.ok(initialState.svgWidthPx / initialState.svgHeightPx < 1.35, `Expected non-stretched plot aspect ratio < 1.35, got ${(initialState.svgWidthPx / initialState.svgHeightPx).toFixed(2)}`);
+    assert.ok(initialState.controlsHeightPx <= 36, `Plot controls must sit cleanly on 1 row, got height ${initialState.controlsHeightPx}px`);
     assert.ok(initialState.svgBottomPx <= 900 && initialState.footnoteBottomPx <= 900, 'Slide must fit above the fold at 1440x900');
 
     assert.ok(initialState.yAxisLabels.some((t) => t.includes('Binding Response R (a.u.)')));
@@ -223,7 +230,7 @@ async function main() {
     assert.equal(fpReadoutState.slideThRmax, 'ΔmP_max');
     assert.equal(fpReadoutState.slideThRunit, '(mP)');
     assert.equal(fpReadoutState.rawBtn, 'Raw ΔmP');
-    assert.equal(fpReadoutState.normBtn, 'Normalized ΔmP / ΔmP_max');
+    assert.equal(fpReadoutState.normBtn, 'Norm. ΔmP');
     assert.equal(fpReadoutState.thDmax, 'ΔmP_max ± SE');
     assert.equal(fpReadoutState.thObs, 'ΔmP_obs');
     assert.equal(fpReadoutState.thPred, 'ΔmP_pred (Q+H)');
@@ -405,6 +412,8 @@ async function main() {
     assert.ok(exportsCheck.svg.startsWith('<?xml version="1.0"'));
     assert.ok(!exportsCheck.svg.includes('data-interactive="true"'));
     assert.ok(!exportsCheck.svg.includes('class="nmr-panel"'));
+    assert.ok(exportsCheck.svg.includes('Quad+Hill (exact)'), 'Exported SVG must reveal export-only model key');
+    assert.ok(exportsCheck.svg.includes('viewBox="0 -20 580 492"'), 'Exported SVG must expand viewBox for export key');
     assert.ok(exportsCheck.csv.includes('1.1,1,') && exportsCheck.csv.includes('2.1,2,'));
     const parsedJson = JSON.parse(exportsCheck.json);
     assert.equal(parsedJson.curves.length, 2);
@@ -420,7 +429,7 @@ async function main() {
     assert.deepEqual(externalRequests, [], `Offline bundle made external requests: ${externalRequests.join(', ')}`);
 
     console.log(
-      `UI E2E PASSED (v1.2.0 TerraBind-Mint golden-ratio slide, progressive disclosure, exports, 0 errors)\n` +
+      `UI E2E PASSED (v1.2.1 TerraBind-Mint compact golden-ratio slide, progressive disclosure, exports, 0 errors)\n` +
         `Screenshots:\n  - ${LIGHT_SLIDE_SCREENSHOT}\n  - ${DARK_SLIDE_SCREENSHOT}\n  - ${EXPANDED_SCREENSHOT}`,
     );
   } finally {

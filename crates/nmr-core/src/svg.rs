@@ -92,6 +92,18 @@ fn nice_ticks(min_v: f64, max_v: f64, target_count: usize) -> Vec<f64> {
     ticks
 }
 
+fn nice_sym_tick(max_abs: f64) -> f64 {
+    let target = max_abs.max(1e-4);
+    let mag = 10.0_f64.powf(target.log10().floor());
+    for m in [1.0, 1.5, 2.0, 2.5, 4.0, 5.0, 8.0, 10.0] {
+        let val = m * mag;
+        if val >= target * 0.88 {
+            return val;
+        }
+    }
+    10.0 * mag
+}
+
 fn log_ticks(min_pos: f64, max_pos: f64) -> Vec<f64> {
     let e_min = min_pos.log10().floor() as i32;
     let e_max = max_pos.log10().ceil() as i32;
@@ -238,29 +250,29 @@ pub fn render_svg(
         1.0
     };
 
-    let width = 860.0_f64;
-    let height = 588.0_f64;
-    let left = 78.0_f64;
-    let right = 28.0_f64;
+    let width = 600.0_f64;
+    let height = 506.0_f64;
+    let left = 68.0_f64;
+    let right = 18.0_f64;
     let plot_w = width - left - right;
 
-    let top_y0 = 82.0_f64;
-    let top_h = 280.0_f64;
+    let top_y0 = 72.0_f64;
+    let top_h = 286.0_f64;
     let top_y1 = top_y0 + top_h;
 
-    let res_y0 = 394.0_f64;
-    let res_h = 128.0_f64;
+    let res_y0 = 382.0_f64;
+    let res_h = 80.0_f64;
     let res_y1 = res_y0 + res_h;
 
     let max_x_linear = (report.max_conc * 1.05).max(report.min_pos_conc * 1.1);
     let log_min = (report.min_pos_conc * 0.45).max(1e-12);
     let log_max = (report.max_conc * 1.2).max(log_min * 10.0);
     let break_lane_w = if options.log_x && report.has_zero_point {
-        52.0
+        46.0
     } else {
         0.0
     };
-    let x_zero_px = left + 20.0;
+    let x_zero_px = left + 18.0;
     let x_pos_start = left + break_lane_w;
     let x_pos_w = plot_w - break_lane_w;
 
@@ -310,7 +322,8 @@ pub fn render_svg(
             max_abs_res = max_abs_res.max((report.simple_hill.points[i].residual / y_scale).abs());
         }
     }
-    let res_bound = max_abs_res * 1.22;
+    let res_tick_val = nice_sym_tick(max_abs_res);
+    let res_bound = (res_tick_val * 1.15).max(max_abs_res * 1.12);
     let map_res_y =
         |r: f64| -> f64 { res_y1 - ((r + res_bound) / (2.0 * res_bound)).clamp(0.0, 1.0) * res_h };
 
@@ -374,14 +387,14 @@ pub fn render_svg(
         writeln!(
             svg,
             "<text class=\"tick\" x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"end\">{}</text>",
-            left - 8.0,
+            left - 7.0,
             py + 4.0,
             format_tick(yt)
         )
         .ok();
     }
 
-    for yt in [-res_bound * 0.75, 0.0, res_bound * 0.75] {
+    for yt in [-res_tick_val, 0.0, res_tick_val] {
         let py = map_res_y(yt);
         let cls = if yt == 0.0 { "zero" } else { "grid" };
         writeln!(
@@ -399,7 +412,7 @@ pub fn render_svg(
         writeln!(
             svg,
             "<text class=\"tick\" x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"end\">{}</text>",
-            left - 8.0,
+            left - 7.0,
             py + 4.0,
             format_tick(yt)
         )
@@ -561,43 +574,43 @@ pub fn render_svg(
 
     // Frameless top legend above top_y0
     let lx = left + 4.0;
-    let ly = 64.0;
+    let ly = 58.0;
     writeln!(
         svg,
-        "<circle cx=\"{lx:.2}\" cy=\"{:.2}\" r=\"4.2\" fill=\"#88fcb0\" stroke=\"#181818\" stroke-width=\"1.05\"/><text class=\"legend-strong\" x=\"{:.2}\" y=\"{ly:.2}\">Observed</text>",
+        "<circle cx=\"{lx:.2}\" cy=\"{:.2}\" r=\"4.0\" fill=\"#88fcb0\" stroke=\"#181818\" stroke-width=\"1.0\"/><text class=\"legend-strong\" x=\"{:.2}\" y=\"{ly:.2}\">Observed</text>",
         ly - 4.0,
-        lx + 10.0
+        lx + 9.0
     )
     .ok();
     writeln!(
         svg,
-        "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"#58a474\" stroke-width=\"2.35\"/><text class=\"legend\" x=\"{:.2}\" y=\"{ly:.2}\">Quad+Hill (n_corr = {:.2})</text>",
+        "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"#58a474\" stroke-width=\"2.3\"/><text class=\"legend\" x=\"{:.2}\" y=\"{ly:.2}\">Quad+Hill (n_corr = {:.2})</text>",
+        lx + 72.0,
+        ly - 4.0,
         lx + 90.0,
         ly - 4.0,
-        lx + 110.0,
-        ly - 4.0,
-        lx + 116.0,
+        lx + 96.0,
         report.quad_hill.hill_n.value
     )
     .ok();
     writeln!(
         svg,
         "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"#203828\" stroke-width=\"1.7\" stroke-dasharray=\"2.2 3\"/><text class=\"legend\" x=\"{:.2}\" y=\"{ly:.2}\">1:1 Quad (n = 1)</text>",
-        lx + 292.0,
+        lx + 244.0,
         ly - 4.0,
-        lx + 312.0,
+        lx + 262.0,
         ly - 4.0,
-        lx + 318.0
+        lx + 268.0
     )
     .ok();
     writeln!(
         svg,
         "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"#9e3b42\" stroke-width=\"1.6\" stroke-dasharray=\"6 4\"/><text class=\"legend\" x=\"{:.2}\" y=\"{ly:.2}\">Simple Hill (n = {:.2})</text>",
-        lx + 440.0,
+        lx + 368.0,
         ly - 4.0,
-        lx + 460.0,
+        lx + 386.0,
         ly - 4.0,
-        lx + 466.0,
+        lx + 392.0,
         report.simple_hill.hill_n.value
     )
     .ok();
@@ -623,20 +636,20 @@ pub fn render_svg(
         svg,
         "<text class=\"label\" x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"middle\">Total Ligand [L]_t ({})</text>",
         left + plot_w * 0.5,
-        res_y1 + 42.0,
+        res_y1 + 38.0,
         escape_xml(&report.unit)
     )
     .ok();
     writeln!(
         svg,
-        "<text class=\"label\" transform=\"translate(21 {:.2}) rotate(-90)\" text-anchor=\"middle\">{}</text>",
+        "<text class=\"label\" transform=\"translate(17 {:.2}) rotate(-90)\" text-anchor=\"middle\">{}</text>",
         top_y0 + top_h * 0.5,
         escape_xml(y_axis_label)
     )
     .ok();
     writeln!(
         svg,
-        "<text class=\"label\" transform=\"translate(21 {:.2}) rotate(-90)\" text-anchor=\"middle\">{res_axis_label}</text>",
+        "<text class=\"label\" transform=\"translate(17 {:.2}) rotate(-90)\" text-anchor=\"middle\">{res_axis_label}</text>",
         res_y0 + res_h * 0.5
     )
     .ok();
@@ -674,29 +687,29 @@ pub fn render_comparison_svg(
 
     let sampled = sample_comparison_curves(comparison, config)?;
 
-    let width = 880.0_f64;
-    let height = 608.0_f64;
-    let left = 78.0_f64;
-    let right = 28.0_f64;
+    let width = 620.0_f64;
+    let height = 524.0_f64;
+    let left = 68.0_f64;
+    let right = 18.0_f64;
     let plot_w = width - left - right;
 
-    let top_y0 = 96.0_f64;
-    let top_h = 278.0_f64;
+    let top_y0 = 88.0_f64;
+    let top_h = 286.0_f64;
     let top_y1 = top_y0 + top_h;
 
-    let res_y0 = 406.0_f64;
-    let res_h = 132.0_f64;
+    let res_y0 = 398.0_f64;
+    let res_h = 80.0_f64;
     let res_y1 = res_y0 + res_h;
 
     let max_x_linear = (sampled.max_conc * 1.05).max(sampled.min_pos_conc * 1.1);
     let log_min = (sampled.min_pos_conc * 0.45).max(1e-12);
     let log_max = (sampled.max_conc * 1.2).max(log_min * 10.0);
     let break_lane_w = if options.log_x && sampled.has_zero_point {
-        52.0
+        46.0
     } else {
         0.0
     };
-    let x_zero_px = left + 20.0;
+    let x_zero_px = left + 18.0;
     let x_pos_start = left + break_lane_w;
     let x_pos_w = plot_w - break_lane_w;
 
@@ -757,7 +770,8 @@ pub fn render_comparison_svg(
     let map_top_y =
         |val: f64| -> f64 { top_y1 - ((val - y_min) / (y_max - y_min)).clamp(0.0, 1.0) * top_h };
 
-    let res_bound = max_abs_res * 1.24;
+    let res_tick_val = nice_sym_tick(max_abs_res);
+    let res_bound = (res_tick_val * 1.15).max(max_abs_res * 1.12);
     let map_res_y =
         |r: f64| -> f64 { res_y1 - ((r + res_bound) / (2.0 * res_bound)).clamp(0.0, 1.0) * res_h };
 
@@ -766,9 +780,9 @@ pub fn render_comparison_svg(
 
     let title_text = options.title.clone().unwrap_or_else(|| {
         format!(
-            "Saturation-Binding Comparison: #1 {} vs #2 {}",
-            truncate_chars(&c1.label, 28),
-            truncate_chars(&c2.label, 28)
+            "Comparison: #1 {} vs #2 {}",
+            truncate_chars(&c1.label, 24),
+            truncate_chars(&c2.label, 24)
         )
     });
 
@@ -779,15 +793,14 @@ pub fn render_comparison_svg(
             format!("Units differ ({} vs {})", metrics.unit_1, metrics.unit_2)
         };
         format!(
-            "#1 K_d = {} {} (n_corr = {:.2}) | #2 K_d = {} {} (n_corr = {:.2}) | {} | dn = {:+.2}",
+            "#1 K_d = {} {} (n_corr={:.2}) | #2 K_d = {} {} (n_corr={:.2}) | {}",
             format_significant(c1.report.quad_hill.kd.value, 3),
             c1.report.unit,
             c1.report.quad_hill.hill_n.value,
             format_significant(c2.report.quad_hill.kd.value, 3),
             c2.report.unit,
             c2.report.quad_hill.hill_n.value,
-            ratio_str,
-            metrics.delta_hill_n
+            ratio_str
         )
     } else {
         format!(
@@ -840,14 +853,14 @@ pub fn render_comparison_svg(
         writeln!(
             svg,
             "<text class=\"tick\" x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"end\">{}</text>",
-            left - 8.0,
+            left - 7.0,
             py + 4.0,
             format_tick(yt)
         )
         .ok();
     }
 
-    for yt in [-res_bound * 0.75, 0.0, res_bound * 0.75] {
+    for yt in [-res_tick_val, 0.0, res_tick_val] {
         let py = map_res_y(yt);
         let cls = if yt == 0.0 { "zero" } else { "grid" };
         writeln!(
@@ -865,7 +878,7 @@ pub fn render_comparison_svg(
         writeln!(
             svg,
             "<text class=\"tick\" x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"end\">{}</text>",
-            left - 8.0,
+            left - 7.0,
             py + 4.0,
             format_tick(yt)
         )
@@ -1068,22 +1081,22 @@ pub fn render_comparison_svg(
     }
 
     // Frameless 2-row legend above top_y0 (no rectangle border)
-    let x1 = left + 8.0;
+    let x1 = left + 6.0;
     let x2 = left + (plot_w * 0.46).round();
     writeln!(
         svg,
-        "<circle cx=\"{x1:.2}\" cy=\"60\" r=\"4.4\" fill=\"#88fcb0\" stroke=\"#181818\" stroke-width=\"1.05\"/><text class=\"legend-strong\" x=\"{:.2}\" y=\"64\">#1 {} (n_corr = {:.2})</text>",
-        x1 + 11.0,
-        escape_xml(&truncate_chars(&c1.label, 30)),
+        "<circle cx=\"{x1:.2}\" cy=\"58\" r=\"4.0\" fill=\"#88fcb0\" stroke=\"#181818\" stroke-width=\"1.0\"/><text class=\"legend-strong\" x=\"{:.2}\" y=\"62\">#1 {} (n={:.2})</text>",
+        x1 + 9.0,
+        escape_xml(&truncate_chars(&c1.label, 21)),
         c1.report.quad_hill.hill_n.value
     )
     .ok();
     writeln!(
         svg,
-        "<polygon points=\"{}\" fill=\"#e5989b\" stroke=\"#181818\" stroke-width=\"1.05\"/><text class=\"legend-strong\" x=\"{:.2}\" y=\"64\">#2 {} (n_corr = {:.2})</text>",
-        diamond_points(x2, 60.0, 5.0),
-        x2 + 11.0,
-        escape_xml(&truncate_chars(&c2.label, 30)),
+        "<polygon points=\"{}\" fill=\"#e5989b\" stroke=\"#181818\" stroke-width=\"1.0\"/><text class=\"legend-strong\" x=\"{:.2}\" y=\"62\">#2 {} (n={:.2})</text>",
+        diamond_points(x2, 58.0, 4.6),
+        x2 + 9.0,
+        escape_xml(&truncate_chars(&c2.label, 21)),
         c2.report.quad_hill.hill_n.value
     )
     .ok();
@@ -1091,17 +1104,17 @@ pub fn render_comparison_svg(
     let mx = left + 2.0;
     writeln!(
         svg,
-        "<line x1=\"{mx:.2}\" y1=\"80\" x2=\"{:.2}\" y2=\"80\" stroke=\"#58a474\" stroke-width=\"2.35\"/><text class=\"legend\" x=\"{:.2}\" y=\"84\">Quad+Hill (exact)</text>\
-         <line x1=\"{:.2}\" y1=\"80\" x2=\"{:.2}\" y2=\"80\" stroke=\"#203828\" stroke-width=\"1.7\" stroke-dasharray=\"2.2 3\"/><text class=\"legend\" x=\"{:.2}\" y=\"84\">1:1 Quad (n = 1)</text>\
-         <line x1=\"{:.2}\" y1=\"80\" x2=\"{:.2}\" y2=\"80\" stroke=\"#4a4a4a\" stroke-width=\"1.6\" stroke-dasharray=\"6 4\"/><text class=\"legend\" x=\"{:.2}\" y=\"84\">Simple Hill</text>",
-        mx + 20.0,
-        mx + 26.0,
-        mx + 154.0,
-        mx + 174.0,
-        mx + 180.0,
-        mx + 300.0,
-        mx + 320.0,
-        mx + 326.0
+        "<line x1=\"{mx:.2}\" y1=\"76\" x2=\"{:.2}\" y2=\"76\" stroke=\"#58a474\" stroke-width=\"2.3\"/><text class=\"legend\" x=\"{:.2}\" y=\"80\">Quad+Hill (exact)</text>\
+         <line x1=\"{:.2}\" y1=\"76\" x2=\"{:.2}\" y2=\"76\" stroke=\"#203828\" stroke-width=\"1.7\" stroke-dasharray=\"2.2 3\"/><text class=\"legend\" x=\"{:.2}\" y=\"80\">1:1 Quad (n = 1)</text>\
+         <line x1=\"{:.2}\" y1=\"76\" x2=\"{:.2}\" y2=\"76\" stroke=\"#4a4a4a\" stroke-width=\"1.6\" stroke-dasharray=\"6 4\"/><text class=\"legend\" x=\"{:.2}\" y=\"80\">Simple Hill</text>",
+        mx + 18.0,
+        mx + 24.0,
+        mx + 142.0,
+        mx + 160.0,
+        mx + 166.0,
+        mx + 278.0,
+        mx + 296.0,
+        mx + 302.0
     )
     .ok();
 
@@ -1131,20 +1144,20 @@ pub fn render_comparison_svg(
         svg,
         "<text class=\"label\" x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"middle\">Total Ligand [L]_t ({})</text>",
         left + plot_w * 0.5,
-        res_y1 + 42.0,
+        res_y1 + 38.0,
         escape_xml(&x_unit)
     )
     .ok();
     writeln!(
         svg,
-        "<text class=\"label\" transform=\"translate(21 {:.2}) rotate(-90)\" text-anchor=\"middle\">{}</text>",
+        "<text class=\"label\" transform=\"translate(17 {:.2}) rotate(-90)\" text-anchor=\"middle\">{}</text>",
         top_y0 + top_h * 0.5,
         escape_xml(y_axis_label)
     )
     .ok();
     writeln!(
         svg,
-        "<text class=\"label\" transform=\"translate(21 {:.2}) rotate(-90)\" text-anchor=\"middle\">{res_axis_label}</text>",
+        "<text class=\"label\" transform=\"translate(17 {:.2}) rotate(-90)\" text-anchor=\"middle\">{res_axis_label}</text>",
         res_y0 + res_h * 0.5
     )
     .ok();

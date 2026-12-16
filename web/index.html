@@ -15,52 +15,21 @@
     <header class="slide-header">
       <div class="brand">
         <h1>Saturation-Binding Assay Ligand-Depletion Calculator</h1>
-        <p>Depletion-corrected equilibrium triage separating tight 1:1 hits from cooperative aggregators ([P]_t &#8819; K_d)</p>
       </div>
       <div class="topbar-actions">
-        <button id="toggle-editor-btn" class="btn" type="button" aria-expanded="false">
+        <button id="toggle-editor-btn" class="btn btn-quiet" type="button" aria-expanded="false">
           Edit Data
         </button>
-        <button id="toggle-tables-btn" class="btn" type="button" aria-expanded="false">
+        <button id="toggle-tables-btn" class="btn btn-quiet" type="button" aria-expanded="false">
           Full Tables
         </button>
-        <button id="methods-toggle" class="btn" type="button" aria-expanded="false">
+        <button id="methods-toggle" class="btn btn-quiet" type="button" aria-expanded="false">
           Methods
         </button>
-        <button id="theme-toggle" class="btn" type="button" aria-label="Toggle Light or Dark theme">
-          Dark Theme
-        </button>
-        <a
-          id="github-link"
-          class="btn btn-link"
-          href="https://github.com/zogentry/saturation-binding-depletion-calculator"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          GitHub
-        </a>
-      </div>
-    </header>
-
-    <nav class="control-bar" aria-label="Comparison scenarios, assay readout, and export menu">
-      <div id="comparison-preset-list" class="scenario-tabs" role="tablist" aria-label="Synthetic comparison scenarios"></div>
-      <div class="control-bar-right">
-        <label class="readout-inline" for="signal-readout-select">
-          <span>Readout</span>
-          <select id="signal-readout-select">
-            <option value="au" selected>Response (a.u.)</option>
-            <option value="nmr">Δδ (ppm) — NMR CSP</option>
-            <option value="fp">ΔmP — FP / Anisotropy</option>
-            <option value="mst">ΔFnorm (‰) — MST</option>
-            <option value="spr">RU — SPR / BLI</option>
-            <option value="rfu">RFU — Fluorescence</option>
-          </select>
-        </label>
-
         <div class="export-dropdown">
           <button
             id="export-menu-btn"
-            class="btn"
+            class="btn btn-quiet"
             type="button"
             aria-haspopup="menu"
             aria-expanded="false"
@@ -76,6 +45,32 @@
             <button id="copy-md-btn" class="export-item" type="button" role="menuitem">Copy Markdown Summary</button>
           </div>
         </div>
+        <button id="theme-toggle" class="btn btn-quiet" type="button" aria-label="Toggle Light or Dark theme">
+          Dark Theme
+        </button>
+        <a
+          id="github-link"
+          class="btn btn-link"
+          href="https://github.com/zogentry/saturation-binding-depletion-calculator"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          GitHub
+        </a>
+      </div>
+    </header>
+
+    <nav class="control-bar" aria-label="Comparison scenarios and assay readout">
+      <div id="comparison-preset-list" class="scenario-tabs" role="tablist" aria-label="Synthetic comparison scenarios"></div>
+      <div class="control-bar-right">
+        <select id="signal-readout-select" class="readout-select" aria-label="Signal or assay readout">
+          <option value="au" selected>Response (a.u.)</option>
+          <option value="nmr">Δδ (ppm) — NMR CSP</option>
+          <option value="fp">ΔmP — FP / Anisotropy</option>
+          <option value="mst">ΔFnorm (‰) — MST</option>
+          <option value="spr">RU — SPR / BLI</option>
+          <option value="rfu">RFU — Fluorescence</option>
+        </select>
       </div>
     </nav>
 
@@ -134,13 +129,13 @@
           <p id="slide-footnote" class="slide-footnote">
             Exact mass-balance solver running locally in WASM.
           </p>
-
-          <button id="open-editor-inline-btn" class="inline-edit-link" type="button">
-            Edit titration curves or paste CSV/TSV →
-          </button>
         </div>
 
         <div class="slide-major">
+          <div id="plot-stage" class="plot-stage">
+            <div id="plot-tooltip" class="plot-tooltip hidden"></div>
+          </div>
+
           <div class="plot-controls-strip">
             <div class="btn-segmented" role="group" aria-label="Ligand axis scale">
               <button id="scale-linear-btn" class="active" type="button">Linear X</button>
@@ -148,8 +143,8 @@
             </div>
 
             <div class="btn-segmented" role="group" aria-label="Response Y-axis normalization">
-              <button id="y-raw-btn" class="active" type="button">Raw Signal</button>
-              <button id="y-norm-btn" type="button">Normalized R / R_max</button>
+              <button id="y-raw-btn" class="active" type="button">Raw</button>
+              <button id="y-norm-btn" type="button">Norm. R/R_max</button>
             </div>
 
             <div class="curve-toggles">
@@ -166,10 +161,6 @@
                 <span class="swatch swatch-dashed"></span>Simple Hill
               </label>
             </div>
-          </div>
-
-          <div id="plot-stage" class="plot-stage">
-            <div id="plot-tooltip" class="plot-tooltip hidden"></div>
           </div>
         </div>
       </section>

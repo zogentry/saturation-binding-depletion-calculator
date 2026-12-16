@@ -44,6 +44,17 @@ function niceTicks(minV, maxV, targetCount = 5) {
   return ticks.length >= 2 ? ticks : [minV, maxV];
 }
 
+function niceSymTick(maxAbs) {
+  const target = Math.max(maxAbs, 1e-4);
+  const mag = 10 ** Math.floor(Math.log10(target));
+  const candidates = [1, 1.5, 2, 2.5, 4, 5, 8, 10];
+  for (const m of candidates) {
+    const val = m * mag;
+    if (val >= target * 0.88) return val;
+  }
+  return 10 * mag;
+}
+
 function logTicks(minPos, maxPos) {
   const eMin = Math.floor(Math.log10(minPos));
   const eMax = Math.ceil(Math.log10(maxPos));
@@ -134,25 +145,25 @@ export function renderInteractivePlot({
   const entries = comparisonReport.curves;
   const isMulti = entries.length > 1;
 
-  const width = 840;
-  const height = 528;
-  const left = 74;
-  const right = 24;
+  const width = 580;
+  const height = 472;
+  const left = 66;
+  const right = 16;
   const plotW = width - left - right;
 
-  const topY0 = 56;
-  const topH = 266;
+  const topY0 = 34;
+  const topH = 286;
   const topY1 = topY0 + topH;
 
-  const resY0 = 354;
-  const resH = 114;
+  const resY0 = 346;
+  const resH = 78;
   const resY1 = resY0 + resH;
 
   const maxXLinear = Math.max(comparisonCurves.max_conc * 1.05, comparisonCurves.min_pos_conc * 1.1);
   const logMin = Math.max(comparisonCurves.min_pos_conc * 0.45, 1e-12);
   const logMax = Math.max(comparisonCurves.max_conc * 1.2, logMin * 10);
-  const breakLaneW = logX && comparisonCurves.has_zero_point ? 52 : 0;
-  const xZeroPx = left + 20;
+  const breakLaneW = logX && comparisonCurves.has_zero_point ? 46 : 0;
+  const xZeroPx = left + 18;
   const xPosStart = left + breakLaneW;
   const xPosW = plotW - breakLaneW;
 
@@ -197,7 +208,8 @@ export function renderInteractivePlot({
   const mapTopY = (v) =>
     topY1 - Math.min(1, Math.max(0, (v - yMin) / (yMax - yMin))) * topH;
 
-  const resBound = maxAbsRes * 1.24;
+  const resTickVal = niceSymTick(maxAbsRes);
+  const resBound = Math.max(resTickVal * 1.15, maxAbsRes * 1.12);
   const mapResY = (r) =>
     resY1 - Math.min(1, Math.max(0, (r + resBound) / (2 * resBound))) * resH;
 
@@ -218,26 +230,25 @@ export function renderInteractivePlot({
     .nmr-spine { stroke: ${palette.axis}; stroke-width: 1.15; stroke-linecap: square; }
     .nmr-tick-mark { stroke: ${palette.axis}; stroke-width: 0.95; }
     .nmr-zero { stroke: ${palette.textMuted}; stroke-opacity: 0.72; stroke-width: 1; stroke-dasharray: 4 3; }
-    .nmr-tick { font: 400 11.5px ${serifStack}; fill: ${palette.axis}; }
-    .nmr-label { font: 600 12.5px ${serifStack}; fill: ${palette.text}; }
-    .nmr-legend { font: 400 12px ${serifStack}; fill: ${palette.text}; }
-    .nmr-legend-strong { font: 600 12px ${serifStack}; fill: ${palette.text}; }
+    .nmr-tick { font: 400 11px ${serifStack}; fill: ${palette.axis}; }
+    .nmr-label { font: 600 12px ${serifStack}; fill: ${palette.text}; }
+    .nmr-legend { font: 400 11px ${serifStack}; fill: ${palette.text}; }
+    .nmr-legend-strong { font: 600 11.5px ${serifStack}; fill: ${palette.text}; }
   `;
   svg.appendChild(styleNode);
 
-  // Clean borderless slide canvas background
   svg.appendChild(el('rect', { class: 'nmr-bg', x: 0, y: 0, width, height }));
 
-  // Horizontal dotted gridlines only (top isotherm) + outward Y ticks
+  // Horizontal dotted gridlines (top isotherm) + outward Y ticks
   for (const yt of niceTicks(yMin, yMax, 5)) {
     const py = mapTopY(yt);
     svg.appendChild(el('line', { class: 'nmr-grid', x1: left, y1: py.toFixed(2), x2: left + plotW, y2: py.toFixed(2) }));
     svg.appendChild(el('line', { class: 'nmr-tick-mark', x1: (left - 4).toFixed(2), y1: py.toFixed(2), x2: left, y2: py.toFixed(2) }));
-    svg.appendChild(el('text', { class: 'nmr-tick', x: left - 8, y: (py + 4).toFixed(2), 'text-anchor': 'end' }, formatTick(yt)));
+    svg.appendChild(el('text', { class: 'nmr-tick', x: left - 7, y: (py + 4).toFixed(2), 'text-anchor': 'end' }, formatTick(yt)));
   }
 
-  // Horizontal dotted gridlines + zero line (residuals) + outward Y ticks
-  for (const yt of [-resBound * 0.75, 0, resBound * 0.75]) {
+  // Horizontal dotted gridlines + zero line (residuals) + rounded outward Y ticks
+  for (const yt of [-resTickVal, 0, resTickVal]) {
     const py = mapResY(yt);
     svg.appendChild(
       el('line', {
@@ -249,29 +260,29 @@ export function renderInteractivePlot({
       }),
     );
     svg.appendChild(el('line', { class: 'nmr-tick-mark', x1: (left - 4).toFixed(2), y1: py.toFixed(2), x2: left, y2: py.toFixed(2) }));
-    svg.appendChild(el('text', { class: 'nmr-tick', x: left - 8, y: (py + 4).toFixed(2), 'text-anchor': 'end' }, formatTick(yt)));
+    svg.appendChild(el('text', { class: 'nmr-tick', x: left - 7, y: (py + 4).toFixed(2), 'text-anchor': 'end' }, formatTick(yt)));
   }
 
-  // L-frame spines (left + bottom only; no top/right borders)
+  // L-frame spines (left + bottom only)
   svg.appendChild(el('line', { class: 'nmr-spine', x1: left, y1: topY0, x2: left, y2: topY1 }));
   svg.appendChild(el('line', { class: 'nmr-spine', x1: left, y1: topY1, x2: left + plotW, y2: topY1 }));
   svg.appendChild(el('line', { class: 'nmr-spine', x1: left, y1: resY0, x2: left, y2: resY1 }));
   svg.appendChild(el('line', { class: 'nmr-spine', x1: left, y1: resY1, x2: left + plotW, y2: resY1 }));
 
-  // Outward X ticks (no vertical grid cage)
+  // Outward X ticks (no vertical gridlines)
   const addXTick = (px, label) => {
     svg.appendChild(el('line', { class: 'nmr-tick-mark', x1: px.toFixed(2), y1: topY1, x2: px.toFixed(2), y2: (topY1 + 3.5).toFixed(2) }));
     svg.appendChild(el('line', { class: 'nmr-tick-mark', x1: px.toFixed(2), y1: resY1, x2: px.toFixed(2), y2: (resY1 + 4).toFixed(2) }));
-    svg.appendChild(el('text', { class: 'nmr-tick', x: px.toFixed(2), y: (resY1 + 17).toFixed(2), 'text-anchor': 'middle' }, label));
+    svg.appendChild(el('text', { class: 'nmr-tick', x: px.toFixed(2), y: (resY1 + 16).toFixed(2), 'text-anchor': 'middle' }, label));
   };
 
   if (logX) {
     if (comparisonCurves.has_zero_point) {
       addXTick(xZeroPx, '0');
-      const bx = xPosStart - 10;
+      const bx = xPosStart - 9;
       svg.appendChild(el('rect', { x: (bx - 5).toFixed(2), y: (resY1 - 2).toFixed(2), width: '10', height: '4', fill: palette.bg }));
       svg.appendChild(el('rect', { x: (bx - 5).toFixed(2), y: (topY1 - 2).toFixed(2), width: '10', height: '4', fill: palette.bg }));
-      svg.appendChild(el('text', { class: 'nmr-tick', x: bx.toFixed(2), y: (resY1 + 17).toFixed(2), 'text-anchor': 'middle' }, '//'));
+      svg.appendChild(el('text', { class: 'nmr-tick', x: bx.toFixed(2), y: (resY1 + 16).toFixed(2), 'text-anchor': 'middle' }, '//'));
     }
     for (const xt of logTicks(logMin, logMax)) {
       addXTick(mapX(xt), formatTick(xt));
@@ -375,7 +386,7 @@ export function renderInteractivePlot({
           d: buildPath('quad_hill'),
           fill: 'none',
           stroke: strokeQH,
-          'stroke-width': '2.35',
+          'stroke-width': '2.3',
         }),
       );
     }
@@ -393,7 +404,7 @@ export function renderInteractivePlot({
         if (isSecond) {
           svg.appendChild(
             el('polygon', {
-              points: diamondPoints(px, py, 2.8),
+              points: diamondPoints(px, py, 2.7),
               fill: strokeHill,
               'fill-opacity': '0.62',
             }),
@@ -403,7 +414,7 @@ export function renderInteractivePlot({
             el('circle', {
               cx: px.toFixed(2),
               cy: py.toFixed(2),
-              r: '2.5',
+              r: '2.4',
               fill: strokeHill,
               'fill-opacity': '0.68',
             }),
@@ -414,10 +425,10 @@ export function renderInteractivePlot({
         const py = mapResY(qPt.residual / ys);
         svg.appendChild(
           el('rect', {
-            x: (px - 2.3).toFixed(2),
-            y: (py - 2.3).toFixed(2),
-            width: '4.6',
-            height: '4.6',
+            x: (px - 2.2).toFixed(2),
+            y: (py - 2.2).toFixed(2),
+            width: '4.4',
+            height: '4.4',
             fill: strokeQuad,
             'fill-opacity': '0.68',
           }),
@@ -432,13 +443,13 @@ export function renderInteractivePlot({
             y2: resY.toFixed(2),
             stroke: strokeQH,
             'stroke-opacity': '0.78',
-            'stroke-width': '1.25',
+            'stroke-width': '1.2',
           }),
         );
         if (isSecond) {
           svg.appendChild(
             el('polygon', {
-              points: diamondPoints(px, resY, 4.4),
+              points: diamondPoints(px, resY, 4.1),
               fill: fillColor,
               stroke: palette.obsEdge,
               'stroke-width': '1.0',
@@ -449,7 +460,7 @@ export function renderInteractivePlot({
             el('circle', {
               cx: px.toFixed(2),
               cy: resY.toFixed(2),
-              r: '3.6',
+              r: '3.4',
               fill: fillColor,
               stroke: palette.obsEdge,
               'stroke-width': '1.0',
@@ -463,7 +474,7 @@ export function renderInteractivePlot({
           el('polygon', {
             class: 'nmr-data-point',
             'data-curve-index': String(entry.index),
-            points: diamondPoints(px, obsY, 5.4),
+            points: diamondPoints(px, obsY, 5.1),
             fill: fillColor,
             stroke: palette.obsEdge,
             'stroke-width': '1.15',
@@ -476,7 +487,7 @@ export function renderInteractivePlot({
             'data-curve-index': String(entry.index),
             cx: px.toFixed(2),
             cy: obsY.toFixed(2),
-            r: '4.6',
+            r: '4.4',
             fill: fillColor,
             stroke: palette.obsEdge,
             'stroke-width': '1.15',
@@ -501,35 +512,32 @@ export function renderInteractivePlot({
     }
   }
 
-  // Frameless legend in top margin strip (zero borders/boxes)
+  // Single-row frameless top series identifier (zero duplication with table or bottom toggles)
   const shortLabel = (s, max = 30) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
+  const x1 = left + 6;
+  svg.appendChild(
+    el('circle', {
+      cx: x1,
+      cy: 15,
+      r: '4.2',
+      fill: palette.c1Fill,
+      stroke: palette.obsEdge,
+      'stroke-width': '1.05',
+    }),
+  );
+  svg.appendChild(
+    el(
+      'text',
+      { class: 'nmr-legend-strong', x: x1 + 10, y: 19 },
+      `#1 ${shortLabel(entries[0].label, isMulti ? 30 : 42)}`,
+    ),
+  );
+
   if (isMulti) {
-    const e1 = entries[0];
-    const e2 = entries[1];
-    const x1 = left + 8;
-    const x2 = left + Math.round(plotW * 0.46);
-
-    svg.appendChild(
-      el('circle', {
-        cx: x1,
-        cy: 16,
-        r: '4.4',
-        fill: palette.c1Fill,
-        stroke: palette.obsEdge,
-        'stroke-width': '1.05',
-      }),
-    );
-    svg.appendChild(
-      el(
-        'text',
-        { class: 'nmr-legend-strong', x: x1 + 11, y: 20 },
-        `#1 ${shortLabel(e1.label)} (n_corr = ${e1.report.quad_hill.hill_n.value.toFixed(2)})`,
-      ),
-    );
-
+    const x2 = left + Math.round(plotW * 0.44);
     svg.appendChild(
       el('polygon', {
-        points: diamondPoints(x2, 16, 5.0),
+        points: diamondPoints(x2, 15, 4.8),
         fill: palette.c2Fill,
         stroke: palette.obsEdge,
         'stroke-width': '1.05',
@@ -538,33 +546,22 @@ export function renderInteractivePlot({
     svg.appendChild(
       el(
         'text',
-        { class: 'nmr-legend-strong', x: x2 + 11, y: 20 },
-        `#2 ${shortLabel(e2.label)} (n_corr = ${e2.report.quad_hill.hill_n.value.toFixed(2)})`,
+        { class: 'nmr-legend-strong', x: x2 + 10, y: 19 },
+        `#2 ${shortLabel(entries[1].label, 30)}`,
       ),
     );
-
-    const mx = left + 2;
-    svg.appendChild(el('line', { x1: mx, y1: 37, x2: mx + 20, y2: 37, stroke: palette.c1Edge, 'stroke-width': '2.35' }));
-    svg.appendChild(el('text', { class: 'nmr-legend', x: mx + 26, y: 41 }, 'Quad+Hill (exact)'));
-    svg.appendChild(el('line', { x1: mx + 154, y1: 37, x2: mx + 174, y2: 37, stroke: palette.quadStroke, 'stroke-width': '1.7', 'stroke-dasharray': '2.2 3' }));
-    svg.appendChild(el('text', { class: 'nmr-legend', x: mx + 180, y: 41 }, '1:1 Quad (n = 1)'));
-    svg.appendChild(el('line', { x1: mx + 300, y1: 37, x2: mx + 320, y2: 37, stroke: palette.hillStroke, 'stroke-width': '1.6', 'stroke-dasharray': '6 4' }));
-    svg.appendChild(el('text', { class: 'nmr-legend', x: mx + 326, y: 41 }, 'Simple Hill'));
-  } else {
-    const r = entries[0].report;
-    const x0 = left + 4;
-    svg.appendChild(el('circle', { cx: x0, cy: 26, r: '4.3', fill: palette.c1Fill, stroke: palette.obsEdge, 'stroke-width': '1.05' }));
-    svg.appendChild(el('text', { class: 'nmr-legend-strong', x: x0 + 10, y: 30 }, `Observed ${signal.symbol}`));
-
-    svg.appendChild(el('line', { x1: x0 + 104, y1: 26, x2: x0 + 124, y2: 26, stroke: palette.c1Edge, 'stroke-width': '2.35' }));
-    svg.appendChild(el('text', { class: 'nmr-legend', x: x0 + 130, y: 30 }, `Quad+Hill (n_corr = ${r.quad_hill.hill_n.value.toFixed(2)})`));
-
-    svg.appendChild(el('line', { x1: x0 + 300, y1: 26, x2: x0 + 320, y2: 26, stroke: palette.quadStroke, 'stroke-width': '1.7', 'stroke-dasharray': '2.2 3' }));
-    svg.appendChild(el('text', { class: 'nmr-legend', x: x0 + 326, y: 30 }, '1:1 Quad (n = 1)'));
-
-    svg.appendChild(el('line', { x1: x0 + 448, y1: 26, x2: x0 + 468, y2: 26, stroke: palette.c2Edge, 'stroke-width': '1.6', 'stroke-dasharray': '6 4' }));
-    svg.appendChild(el('text', { class: 'nmr-legend', x: x0 + 474, y: 30 }, `Simple Hill (n = ${r.simple_hill.hill_n.value.toFixed(2)})`));
   }
+
+  // Self-contained model line key revealed only in standalone SVG/PNG exports
+  const exportKey = el('g', { 'data-export-only': 'true', display: 'none' });
+  const mx = left + 4;
+  exportKey.appendChild(el('line', { x1: mx, y1: -5, x2: mx + 18, y2: -5, stroke: palette.c1Edge, 'stroke-width': '2.3' }));
+  exportKey.appendChild(el('text', { class: 'nmr-legend', x: mx + 24, y: -1 }, 'Quad+Hill (exact)'));
+  exportKey.appendChild(el('line', { x1: mx + 144, y1: -5, x2: mx + 162, y2: -5, stroke: palette.quadStroke, 'stroke-width': '1.7', 'stroke-dasharray': '2.2 3' }));
+  exportKey.appendChild(el('text', { class: 'nmr-legend', x: mx + 168, y: -1 }, '1:1 Quad (n = 1)'));
+  exportKey.appendChild(el('line', { x1: mx + 280, y1: -5, x2: mx + 298, y2: -5, stroke: isMulti ? palette.hillStroke : palette.c2Edge, 'stroke-width': '1.6', 'stroke-dasharray': '6 4' }));
+  exportKey.appendChild(el('text', { class: 'nmr-legend', x: mx + 304, y: -1 }, 'Simple Hill'));
+  svg.appendChild(exportKey);
 
   // Axis labels (serif, high-contrast)
   const units = [...new Set(entries.map((e) => e.report.unit))];
@@ -572,7 +569,7 @@ export function renderInteractivePlot({
   svg.appendChild(
     el(
       'text',
-      { class: 'nmr-label', x: left + plotW * 0.5, y: resY1 + 42, 'text-anchor': 'middle' },
+      { class: 'nmr-label', x: left + plotW * 0.5, y: resY1 + 40, 'text-anchor': 'middle' },
       `Total Ligand [L]_t (${unitLabel})`,
     ),
   );
@@ -581,7 +578,7 @@ export function renderInteractivePlot({
       'text',
       {
         class: 'nmr-label',
-        transform: `translate(19 ${(topY0 + topH * 0.5).toFixed(2)}) rotate(-90)`,
+        transform: `translate(17 ${(topY0 + topH * 0.5).toFixed(2)}) rotate(-90)`,
         'text-anchor': 'middle',
       },
       normalized ? signal.yAxisNorm : signal.yAxisRaw,
@@ -592,7 +589,7 @@ export function renderInteractivePlot({
       'text',
       {
         class: 'nmr-label',
-        transform: `translate(19 ${(resY0 + resH * 0.5).toFixed(2)}) rotate(-90)`,
+        transform: `translate(17 ${(resY0 + resH * 0.5).toFixed(2)}) rotate(-90)`,
         'text-anchor': 'middle',
       },
       normalized ? 'Norm. Res.' : 'Residual',
@@ -708,13 +705,27 @@ export function renderInteractivePlot({
 export function serializeStandaloneSvg(svgEl) {
   const clone = svgEl.cloneNode(true);
   clone.querySelectorAll('[data-interactive="true"]').forEach((n) => n.remove());
+  const exportGroups = clone.querySelectorAll('[data-export-only="true"]');
+  if (exportGroups.length > 0) {
+    exportGroups.forEach((n) => n.removeAttribute('display'));
+    clone.setAttribute('viewBox', '0 -20 580 492');
+    clone.setAttribute('width', '580');
+    clone.setAttribute('height', '492');
+    const bgRect = clone.querySelector('rect.nmr-bg');
+    if (bgRect) {
+      bgRect.setAttribute('y', '-20');
+      bgRect.setAttribute('height', '492');
+    }
+  }
   return `<?xml version="1.0" encoding="UTF-8"?>\n${new XMLSerializer().serializeToString(clone)}`;
 }
 
 export async function exportPng300Dpi(svgEl, filename = 'saturation-binding-isotherm-300dpi.png') {
   const svgMarkup = serializeStandaloneSvg(svgEl);
-  const w = Number(svgEl.getAttribute('width')) || 840;
-  const h = Number(svgEl.getAttribute('height')) || 528;
+  const wMatch = svgMarkup.match(/\bwidth="(\d+(?:\.\d+)?)"/);
+  const hMatch = svgMarkup.match(/\bheight="(\d+(?:\.\d+)?)"/);
+  const w = wMatch ? Number(wMatch[1]) : 580;
+  const h = hMatch ? Number(hMatch[1]) : 492;
   const scale = 300 / 96;
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(w * scale);

@@ -1,6 +1,6 @@
 {
   "name": "saturation-binding-depletion-calculator",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Offline-capable Rust/WASM saturation-binding assay ligand-depletion calculator separating true potent 1:1 hits from aggregation false positives (NMR CSP, FP, MST, SPR, fluorescence).",
   "type": "module",
   "scripts": {
